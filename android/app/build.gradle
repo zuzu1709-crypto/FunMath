@@ -1,0 +1,33 @@
+plugins { id 'com.android.application' }
+
+// Signing data stays outside the repository: -Pkeystore=<file> -PkeystorePassword=<password>
+def keystore = findProperty('keystore')
+
+android {
+    namespace 'app.saba.crossmath'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'app.saba.crossmath'
+        minSdk 26
+        targetSdk 34
+        versionCode 1   // raise for every update, or the phone refuses it
+        versionName '1.0'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    // The game itself lives in /web and is packed as is.
+    sourceSets.main.assets.srcDirs = ['../../web']
+    if (keystore) {
+        signingConfigs {
+            release {
+                storeFile file(keystore)
+                storePassword findProperty('keystorePassword')
+                keyAlias 'saba'
+                keyPassword findProperty('keystorePassword')
+            }
+        }
+        buildTypes.release.signingConfig signingConfigs.release
+    }
+}

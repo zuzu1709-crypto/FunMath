@@ -1,0 +1,442 @@
+/* Screens. Each screen is a function that fills #app; GM.back() serves the phone's back button. */
+(function (root) {
+  'use strict';
+  const GM = root.GM;
+  const store = new GM.Store({
+    getItem: (k) => localStorage.getItem(k),
+    setItem: (k, v) => localStorage.setItem(k, v),
+  });
+  const S = store.settings;
+  const app = document.getElementById('app');
+  const dialog = document.getElementById('dialog');
+
+  let screen = 'home';
+  let cur = null;      // {id, puzzle, game} of the board on screen
+  let month = null;    // first day of the month shown in the calendar
+  let returnTo = 'home';
+  let lastPlace = 0;
+
+  // ---------- small helpers ----------
+  function el(tag, props, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (k === 'class') n.className = v;
+      else if (k === 'onclick') n.addEventListener('click', v);
+      else if (v === true) n.setAttribute(k, '');
+      else if (v !== false && v != null) n.setAttribute(k, v);
+    }
+    n.append(...kids.flat().filter((x) => x != null && x !== false));
+    return n;
+  }
+  const ICONS = {
+    back: '<path d="M4 12h15M13 6l6 6-6 6"/>',
+    gear: '<circle cx="12" cy="12" r="2.9"/><path stroke-width="2" d="M19.0 10.3L21.7 10.5L21.7 13.5L19.0 13.7L18.2 15.7L19.9 17.8L17.8 19.9L15.7 18.2L13.7 19.0L13.5 21.7L10.5 21.7L10.3 19.0L8.3 18.2L6.2 19.9L4.1 17.8L5.8 15.7L5.0 13.7L2.3 13.5L2.3 10.5L5.0 10.3L5.8 8.3L4.1 6.2L6.2 4.1L8.3 5.8L10.3 5.0L10.5 2.3L13.5 2.3L13.7 5.0L15.7 5.8L17.8 4.1L19.9 6.2L18.2 8.3z"/>',
+    undo: '<path d="M9 5L4 10l5 5"/><path d="M4 10h10a5.5 5.5 0 010 11h-3"/>',
+    bulb: '<path d="M9 18h6M10 21.3h4M12 2.7a6.5 6.5 0 00-3.8 11.8c.6.5.8 1.2.8 2h6c0-.8.2-1.5.8-2A6.5 6.5 0 0012 2.7z"/>',
+    restart: '<path d="M19.5 12a7.5 7.5 0 11-2.3-5.4"/><path d="M19.8 3v4.5h-4.5"/>',
+    calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 2.8v4M16 2.8v4"/>',
+    stats: '<path d="M5 20.5v-7M12 20.5v-16M19 20.5v-11"/>',
+    prev: '<path d="M9 5l7 7-7 7"/>',
+    next: '<path d="M15 5l-7 7 7 7"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  };
+  function icon(name) {
+    const s = el('span', { class: 'icon', 'aria-hidden': 'true' });
+    s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+    return s;
+  }
+  const clock = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  const dateText = (key) => {
+    const [y, m, d] = key.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString('he-IL', { day: 'numeric', month: 'long' });
+  };
+  const levelName = (l) => GM.LEVELS[l].name;
+  const today = () => GM.dayKey(new Date());
+  const beep = (k) => GM.feedback(k, S);
+
+  function show(name, ...kids) {
+    screen = name;
+    app.className = 'screen-' + name;
+    app.replaceChildren(...kids.flat());
+    app.scrollTop = 0;
+    document.documentElement.dataset.theme = S.dark ? 'dark' : 'light';
+    if (root.Phone) root.Phone.setDark(S.dark);
+  }
+  const header = (title, sub, ...side) => el('header', {},
+    el('button', { class: 'round', 'aria-label': 'חזרה', onclick: GM_back }, icon('back')),
+    el('div', { class: 'title' }, el('h1', {}, title), sub),
+    el('div', { class: 'side' }, ...side));
+
+  function ask(title, text, buttons, cls) {
+    dialog.replaceChildren(el('div', { class: 'card ' + (cls || ''), role: 'alertdialog', 'aria-label': title },
+      el('h2', {}, title), text && el('p', {}, text),
+      buttons.map(([label, fn, main]) => el('button', { class: main ? 'big main' : 'big', onclick: () => { closeDialog(); fn(); } }, label))));
+    dialog.hidden = false;
+  }
+  function closeDialog() { dialog.hidden = true; dialog.replaceChildren(); dialog.onback = null; }
+
+  // ---------- home ----------
+  function home() {
+    stop();
+    const h = new Date().getHours();
+    const hello = h >= 5 && h < 12 ? 'בוקר טוב' : h >= 12 && h < 17 ? 'צהריים טובים' : h >= 17 && h < 21 ? 'ערב טוב' : 'לילה טוב';
+    const saved = store.last && store.saves[store.last];
+    show('home',
+      el('div', { class: 'hello' }, el('div', { class: 'logo', dir: 'ltr', 'aria-hidden': 'true' },
+        ...['7', '+', '5', '=', '12'].map((t) => el('span', {}, t))),
+        el('h1', {}, hello + ',', el('br', {}), 'סבא איציק!'), el('p', {}, 'המשחק של סבא')),
+      el('nav', {},
+        saved && el('button', { class: 'big main', onclick: () => open(store.last) }, 'להמשיך לשחק',
+          el('small', {}, store.last === 'classic' ? 'רמה: ' + levelName(saved.puzzle.level) : 'אתגר יומי, ' + dateText(store.last))),
+        el('button', { class: saved ? 'big' : 'big main', onclick: levels }, 'משחק חדש'),
+        el('button', { class: 'big', onclick: () => { month = null; daily(); } }, 'אתגר יומי',
+          el('small', {}, store.daily[today()] ? 'של היום כבר נפתר, כל הכבוד!' : dateText(today()))),
+        el('div', { class: 'pair' },
+          el('button', { class: 'big low', onclick: stats }, icon('stats'), 'הישגים'),
+          el('button', { class: 'big low', onclick: () => { returnTo = 'home'; settings(); } }, icon('gear'), 'הגדרות'))));
+  }
+
+  function levels() {
+    const notes = { easy: 'חיבור וחיסור, צעד אחרי צעד', medium: 'גם כפל וחילוק, עם קצת מחשבה', hard: 'לוח גדול, צריך להשוות אפשרויות', expert: 'הרבה משבצות ריקות והרבה מחשבה' };
+    show('levels', header('משחק חדש'),
+      el('nav', {}, Object.keys(GM.LEVELS).map((l, i) => el('button', { class: 'big level', 'data-level': l, onclick: () => pick(l) },
+        el('span', { class: 'dots', 'aria-hidden': 'true' }, [0, 1, 2, 3].map((k) => el('i', { class: k <= i ? 'on' : '' }))),
+        levelName(l), el('small', {}, notes[l])))));
+  }
+  function pick(level) {
+    const old = store.saves.classic;
+    if (old && Object.keys(old.state.slot).length) {
+      ask('יש לוח שלא סיימת', 'רמה: ' + levelName(old.puzzle.level), [
+        ['להמשיך את הלוח הקודם', () => open('classic'), true],
+        ['להתחיל לוח חדש', () => fresh(level)]]);
+    } else fresh(level);
+  }
+  const seed = () => Date.now() + '-' + Math.random();
+  function fresh(level) { begin('classic', level, seed()); }
+  function begin(id, level, s) {
+    const puzzle = GM.generate(level, s);
+    store.saves[id] = { puzzle, state: new GM.Game(puzzle, S).toJSON() };
+    store.started(level);
+    open(id);
+  }
+  function openDay(key) {
+    if (store.saves[key]) open(key);
+    else begin(key, GM.dailyLevel(key), 'daily-' + key);
+  }
+
+  // ---------- the board ----------
+  function open(id) {
+    const { puzzle, state } = store.saves[id];
+    cur = { id, puzzle, game: new GM.Game(puzzle, S, state) };
+    store.save(id, puzzle, cur.game);
+    play();
+  }
+  function play() {
+    const { id, puzzle } = cur;
+    const signs = { '+': '+', '-': '−', '*': '×', '/': S.divide };
+    const board = el('div', { class: 'board', dir: 'ltr' });
+    cur.cellEls = puzzle.cells.map((c, i) => {
+      const n = el(c.blank ? 'button' : 'div', { class: c.blank ? 'cell blank' : 'cell', 'data-i': i });
+      n.style.gridArea = `${c.r + 1} / ${c.c + 1}`;
+      return n;
+    });
+    cur.eqEls = puzzle.eqs.map((e) => {
+      const [a, b, c] = e.cells.map((i) => puzzle.cells[i]);
+      const op = el('div', { class: 'cell sign' }, signs[e.op]);
+      const eq = el('div', { class: 'cell sign' }, '=');
+      op.style.gridArea = `${(a.r + b.r) / 2 + 1} / ${(a.c + b.c) / 2 + 1}`;
+      eq.style.gridArea = `${(b.r + c.r) / 2 + 1} / ${(b.c + c.c) / 2 + 1}`;
+      return { op, eq };
+    });
+    board.append(...cur.cellEls, ...cur.eqEls.flatMap((e) => [e.op, e.eq]));
+    board.addEventListener('click', tapBoard);
+    cur.board = board;
+
+    cur.order = puzzle.bank.map((_, t) => t);
+    if (S.sorted) cur.order.sort((a, b) => puzzle.bank[a] - puzzle.bank[b]);
+    cur.tray = el('div', { class: 'tray', dir: 'ltr' });
+    cur.tileEls = [];
+    for (const t of cur.order) {
+      cur.tileEls[t] = el('button', { class: 'tile', 'data-t': t, onclick: () => tapTile(t) }, String(puzzle.bank[t]));
+      cur.tray.append(cur.tileEls[t]);
+    }
+    cur.note = el('div', { class: 'note', role: 'status' });
+    cur.undo = el('button', { class: 'big tool', onclick: () => { if (cur.game.undo()) { beep('remove'); refresh(); } } }, icon('undo'), 'ביטול');
+    cur.hintText = el('span', {});
+    cur.hint = el('button', { class: 'big tool', onclick: tapHint }, icon('bulb'), cur.hintText);
+
+    show('play',
+      header(id === 'classic' ? levelName(puzzle.level) : dateText(id), cur.note,
+        el('button', { class: 'round', 'aria-label': 'להתחיל את הלוח מחדש', onclick: askRestart }, icon('restart')),
+        el('button', { class: 'round', 'aria-label': 'הגדרות', onclick: () => { stop(); returnTo = 'play'; settings(); } }, icon('gear'))),
+      el('div', { class: 'area' }, board), cur.tray,
+      el('footer', {}, cur.hint, cur.undo));
+    size();
+    refresh();
+    start();
+    if (cur.game.failed) sayFailed();
+  }
+
+  /** As large as the screen allows, up to 58px a square. */
+  function size() {
+    if (screen !== 'play') return;
+    const { cols, rows } = cur.puzzle;
+    const count = cur.puzzle.bank.length;
+    const W = app.clientWidth;
+    const perRow = count <= 14 ? Math.min(7, Math.max(5, Math.ceil(count / 2))) : 7;
+    const gap = 6;
+    const tile = Math.min(62, Math.floor((W - 16 - gap * (perRow - 1)) / perRow));
+    cur.tray.style.gridTemplateColumns = `repeat(${perRow}, ${tile}px)`;
+    cur.tray.style.setProperty('--tile', tile + 'px');
+    const area = cur.board.parentElement;
+    cur.board.style.setProperty('--cell', '0px');
+    const cell = Math.floor(Math.min(58, (W - 10) / cols, (area.clientHeight - 6) / rows) * 2) / 2;
+    cur.board.style.setProperty('--cell', cell + 'px');
+    cur.board.style.gridTemplateColumns = `repeat(${cols}, ${cell}px)`;
+    cur.board.style.gridTemplateRows = `repeat(${rows}, ${cell}px)`;
+    cur.cell = cell;
+  }
+
+  function refresh() {
+    const { game, puzzle } = cur;
+    const m = game.marks();
+    puzzle.eqs.forEach((e, k) => {
+      const { op, eq } = cur.eqEls[k];
+      for (const n of [op, eq]) {
+        n.classList.toggle('good', m.eqs[k] && e.cells.some((i) => puzzle.cells[i].blank));
+      }
+    });
+    cur.cellEls.forEach((n, i) => {
+      const v = game.value(i), c = puzzle.cells[i];
+      n.textContent = v === null ? '' : v;
+      if (!c.blank) return;
+      n.classList.toggle('filled', v !== null);
+      n.classList.toggle('selected', i === game.selected && !game.solved);
+      n.classList.toggle('locked', game.locked.includes(i));
+      n.classList.toggle('bad', m.cells.includes(i));
+      n.setAttribute('aria-label', v === null ? 'משבצת ריקה' : String(v));
+    });
+    cur.tileEls.forEach((n, t) => {
+      n.classList.toggle('used', game.tileUsed(t));
+      n.disabled = game.tileUsed(t);
+    });
+    cur.undo.disabled = !game.canUndo;
+    const left = game.hintsLeft;
+    cur.hintText.textContent = left === Infinity ? 'רמז' : `רמז (${left})`;
+    cur.hint.disabled = left === 0;
+    note();
+  }
+  function note() {
+    const { game } = cur;
+    const parts = [];
+    if (S.mistakes === 'limit') parts.push(`טעויות: ${game.mistakes}/${GM.MAX_MISTAKES}`);
+    if (S.timer) parts.push('זמן: ' + clock(game.seconds));
+    if (game.full && !game.solved) parts.splice(0, 9, 'יש מספר שלא במקום');
+    cur.note.textContent = parts.join(" · ");
+  }
+
+  /** A tap that lands next to an open square counts for the nearest one. */
+  function tapBoard(ev) {
+    const box = cur.board.getBoundingClientRect();
+    const cell = cur.cell;
+    const x = (ev.clientX - box.left) / cell, y = (ev.clientY - box.top) / cell;
+    let best = null, dist = 0.95;
+    for (const i of cur.game.blanks) {
+      if (cur.game.locked.includes(i)) continue;
+      const c = cur.puzzle.cells[i];
+      const inside = x >= c.c && x < c.c + 1 && y >= c.r && y < c.r + 1;
+      const d = inside ? 0 : Math.hypot(x - c.c - 0.5, y - c.r - 0.5);
+      // Only a direct hit removes a number; near misses just select empty squares.
+      if (d > 0 && i in cur.game.slot) continue;
+      if (d < dist) { best = i; dist = d; }
+    }
+    if (best === null) return;
+    const done = cur.game.tapCell(best);
+    if (!done) return;
+    beep(done === 'removed' ? 'remove' : 'tap');
+    keep();
+    refresh();
+  }
+  function tapTile(t) {
+    // A shaky finger often taps twice: the second tap must not place another number.
+    const now = performance.now();
+    if (now - lastPlace < 280) return;
+    const r = cur.game.place(t);
+    if (!r) return;
+    lastPlace = now;
+    placed(r);
+  }
+  function tapHint() {
+    const now = performance.now();
+    if (now - lastPlace < 600) return;
+    const r = cur.game.hint();
+    if (!r) return;
+    lastPlace = now;
+    placed(r);
+  }
+  function placed(r) {
+    refresh();
+    if (r.solved) return won();
+    keep();
+    const mode = S.mistakes;
+    const bad = mode === 'instant' || mode === 'limit' ? r.wrong : mode === 'gentle' && r.equations.includes('wrong');
+    beep(bad ? 'wrong' : mode !== 'end' && r.equations.includes('right') ? 'right' : 'tap');
+    if (r.failed) sayFailed();
+  }
+  function keep() { store.save(cur.id, cur.puzzle, cur.game); }
+
+  function won() {
+    stop();
+    const { id, puzzle, game } = cur;
+    store.finished(id, puzzle.level, game.seconds, today());
+    beep('win');
+    cur.board.classList.add('done');
+    const n = store.streak(new Date());
+    const text = [S.timer && 'זמן: ' + clock(game.seconds), n > 1 && `${n} ימים ברצף!`].filter(Boolean).join('  |  ');
+    const here = cur;
+    setTimeout(() => {
+      if (cur !== here || screen !== 'play') return;
+      ask('כל הכבוד, סבא איציק!', text || 'פתרת את כל הלוח', [
+        id === 'classic' ? ['עוד לוח ברמה הזאת', () => fresh(puzzle.level), true] : ['חזרה ללוח השנה', daily, true],
+        ['למסך הראשי', home]], 'win');
+      dialog.onback = home;
+    }, 900);
+  }
+  function sayFailed() {
+    ask('נגמרו הטעויות', 'לא נורא, אפשר לנסות שוב', [
+      ['לנסות שוב את הלוח', restart, true],
+      ['לשחק בלי הגבלת טעויות', () => { S.mistakes = 'instant'; keep(); refresh(); }]]);
+    dialog.onback = home;
+  }
+  function askRestart() {
+    if (cur.game.solved) return;
+    ask('להתחיל את הלוח מחדש?', 'כל המספרים יחזרו למטה', [['לא, להמשיך לשחק', () => {}, true], ['כן, מהתחלה', restart]]);
+  }
+  function restart() { cur.game.reset(); keep(); refresh(); }
+
+  // ---------- time ----------
+  let ticker = null;
+  function start() {
+    stop();
+    ticker = setInterval(() => {
+      if (document.hidden || !dialog.hidden || cur.game.solved) return;
+      cur.game.seconds++;
+      if (S.timer) note();
+      if (cur.game.seconds % 10 === 0) keep();
+    }, 1000);
+  }
+  function stop() {
+    if (ticker === null) return;
+    clearInterval(ticker);
+    ticker = null;
+    if (!cur.game.solved) keep();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden && ticker !== null && !cur.game.solved) keep(); });
+
+  // ---------- daily ----------
+  function daily() {
+    stop();
+    const now = new Date();
+    month = month || new Date(now.getFullYear(), now.getMonth(), 1);
+    const y = month.getFullYear(), m = month.getMonth();
+    const isNow = y === now.getFullYear() && m === now.getMonth();
+    const go = (step) => () => { month = new Date(y, m + step, 1); daily(); };
+    const key = today();
+    const days = [];
+    for (let k = 0; k < month.getDay(); k++) days.push(el('span', {}));
+    for (let d = 1; d <= new Date(y, m + 1, 0).getDate(); d++) {
+      const day = GM.dayKey(new Date(y, m, d));
+      const solved = store.daily[day];
+      days.push(el('button', {
+        class: 'day' + (day === key ? ' today' : '') + (solved ? ' solved' : ''), disabled: day > key,
+        'aria-label': dateText(day) + (solved ? ', נפתר' : ''), onclick: () => openDay(day),
+      }, String(d), solved && icon('check')));
+    }
+    show('daily', header('אתגר יומי'),
+      el('div', { class: 'month' },
+        el('button', { class: 'round', 'aria-label': 'החודש הקודם', onclick: go(-1) }, icon('prev')),
+        el('h2', {}, month.toLocaleDateString('he-IL', { month: 'long', year: 'numeric' })),
+        el('button', { class: 'round', 'aria-label': 'החודש הבא', disabled: isNow, onclick: go(1) }, icon('next'))),
+      el('div', { class: 'days' }, ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'].map((d) => el('b', {}, d + '׳')), days),
+      el('nav', {}, el('button', { class: 'big main', onclick: () => openDay(key) },
+        store.daily[key] ? 'לשחק שוב את של היום' : 'לשחק את של היום',
+        el('small', {}, 'רמה: ' + levelName(GM.dailyLevel(key))))));
+  }
+
+  // ---------- statistics ----------
+  function stats() {
+    const total = Object.values(store.stats).reduce((n, s) => n + s.solved, 0);
+    show('stats', header('הישגים'),
+      el('div', { class: 'tiles' },
+        el('div', {}, el('b', {}, String(total)), 'לוחות נפתרו'),
+        el('div', {}, el('b', {}, String(store.streak(new Date()))), 'ימים ברצף')),
+      Object.keys(GM.LEVELS).map((l) => {
+        const s = store.stats[l] || { solved: 0 };
+        const row = (a, b) => el('div', { class: 'row' }, el('span', {}, a), el('b', {}, b));
+        return el('section', {}, el('h2', {}, levelName(l)), row('לוחות שנפתרו', String(s.solved)),
+          s.solved > 0 && row('הזמן הטוב ביותר', clock(s.best)), s.solved > 0 && row('זמן ממוצע', clock(s.total / s.solved)));
+      }));
+  }
+
+  // ---------- settings ----------
+  function settings() {
+    const set = (k, v) => () => {
+      S[k] = v; store.write();
+      const y = app.scrollTop; settings(); app.scrollTop = y;
+      beep('tap');
+    };
+    const choice = (title, key, list) => el('section', {}, el('h2', {}, title), el('div', { role: 'radiogroup', 'aria-label': title },
+      list.map(([v, label, small]) => el('button', { class: 'option', role: 'radio', 'data-set': key + ':' + v, 'aria-checked': String(S[key] === v), onclick: set(key, v) },
+        el('span', { class: 'mark' }, S[key] === v && icon('check')), el('span', {}, label, small && el('small', {}, small))))));
+    const toggle = (key, label) => el('button', { class: 'option switch', role: 'switch', 'data-set': key, 'aria-checked': String(S[key]), onclick: set(key, !S[key]) },
+      el('span', {}, label), el('span', { class: 'state' }, S[key] ? 'פועל' : 'כבוי'));
+    show('settings', header('הגדרות'),
+      el('section', {}, el('button', { class: 'option', onclick: how }, 'איך משחקים?')),
+      choice('מה קורה כשטועים', 'mistakes', [
+        ['gentle', 'סימון עדין', 'מספר שגוי מסומן כשהתרגיל שלו מלא'],
+        ['instant', 'סימון מיידי', 'כל מספר שגוי מסומן ברגע ששמים אותו'],
+        ['end', 'בדיקה רק בסוף', 'שום דבר לא מסומן עד שהלוח מלא'],
+        ['limit', 'שלוש טעויות', 'אחרי שלוש טעויות מתחילים את הלוח מחדש']]),
+      choice('רמזים בכל לוח', 'hints', [[3, 'שלושה'], [5, 'חמישה'], [0, 'בלי הגבלה']]),
+      el('section', {}, el('h2', {}, 'תצוגה וצליל'),
+        toggle('big', 'מספרים גדולים'), toggle('dark', 'מסך כהה'), toggle('sound', 'צלילים'),
+        toggle('vibrate', 'רטט'), toggle('timer', 'להציג זמן'), toggle('sorted', 'לסדר את המספרים מקטן לגדול')),
+      choice('סימן החילוק', 'divide', [['÷', '÷'], [':', ':'], ['/', '/']]));
+    document.documentElement.dataset.big = S.big ? '1' : '0';
+  }
+  function how() {
+    const step = (n, t) => el('li', {}, el('b', {}, n), el('span', {}, t));
+    show('how', header('איך משחקים?'),
+      el('div', { class: 'demo', dir: 'ltr' }, ['7', '+', '', '=', '12'].map((t) => el('div', { class: 'cell' + (t ? '' : ' blank selected') }, t))),
+      el('ol', {},
+        step('1', 'המטרה: שכל תרגיל בלוח יצא נכון, גם לרוחב וגם לאורך.'),
+        step('2', 'נוגעים במשבצת ריקה. היא נצבעת בכחול.'),
+        step('3', 'נוגעים במספר מתחת ללוח, והוא קופץ למשבצת.'),
+        step('4', 'טעית? נוגעים במספר שבלוח והוא חוזר למטה.'),
+        step('5', 'נתקעת? לוחצים על רמז.')),
+      el('nav', {}, el('button', { class: 'big main', onclick: GM_back }, 'הבנתי')));
+  }
+
+  // ---------- back button ----------
+  /** Returns false when already on the home screen, so the phone may leave the app. */
+  function GM_back() {
+    if (!dialog.hidden) {
+      const f = dialog.onback;
+      closeDialog();
+      if (f) f();
+      return true;
+    }
+    if (screen === 'home') return false;
+    if (screen === 'how') settings();
+    else if (screen === 'settings' && returnTo === 'play') play();
+    else if (screen === 'play' && cur.id !== 'classic') daily();
+    else home();
+    return true;
+  }
+  GM.back = () => GM_back();
+
+  root.addEventListener('resize', size);
+  document.documentElement.dataset.big = S.big ? '1' : '0';
+  GM.debug = { store, current: () => cur, begin };
+  home();
+})(globalThis);
