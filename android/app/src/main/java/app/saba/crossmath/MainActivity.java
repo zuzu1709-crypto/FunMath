@@ -1,6 +1,8 @@
 package app.saba.crossmath;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.graphics.Color;
 import android.net.Uri;
@@ -26,15 +28,16 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 
 /**
  * Shows the game. Every request the page makes is answered here from files on the phone, so the
- * page itself cannot reach the internet; only checkForUpdate() does, and only for UPDATE_URL.
+ * page itself cannot reach the internet; only checkForUpdate() does, and only for RELEASE.
  */
 public class MainActivity extends Activity {
-    private static final String UPDATE_URL =
-            "https://raw.githubusercontent.com/zuzu1709-crypto/FunMath/main/release/game.bundle";
+    private static final String RELEASE =
+            "https://raw.githubusercontent.com/zuzu1709-crypto/FunMath/main/release/";
     private static final String HOST = "appassets.androidplatform.net"; // reserved, never a real site
     private static final long CHECK_EVERY = 6 * 60 * 60 * 1000L;
     private static final long AWAY_LONG_ENOUGH = 10 * 60 * 1000L;
@@ -43,6 +46,7 @@ public class MainActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private WebView web;
     private Updates updates;
+    private AppUpdate app;
     private int packed;
     private volatile int shown;      // version on screen, 0 = packed
     private volatile boolean opened; // the game reported that it is up
@@ -63,6 +67,7 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             updates = null; // the packed game still works
         }
+        app = new AppUpdate(ApkProvider.folder(this), BuildConfig.VERSION_CODE);
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -127,9 +132,9 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** answer: tell the page how it went ("ready", "none" or "failed"). */
+    /** answer: tell the page how it went ("app", "ready", "none" or "failed"). */
     private void checkForUpdate(boolean answer) {
-        if (checking || updates == null) {
+        if (checking) {
             if (answer) tell("failed");
             return;
         }
@@ -137,15 +142,41 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             String result = "failed";
             try {
-                byte[] file = download();
-                result = file != null && updates.install(file) ? "ready" : "none";
+                byte[] file = download("game.bundle", Updates.MAX_BYTES);
+                result = file != null && updates != null && updates.install(file) ? "ready" : "none";
+                checkApp();
                 lastCheck = SystemClock.elapsedRealtime();
             } catch (Exception e) {
                 // offline, or not a valid update: keep playing the current version
+                if (result.equals("none")) result = "failed";
             }
+            if (app.ready() != 0) result = "app";
             checking = false;
             if (answer) tell(result);
         }).start();
+    }
+
+    /** Fetches a newer version of the app itself. The game offers it on its home screen. */
+    private void checkApp() throws IOException {
+        byte[] info = download("app.txt", 200);
+        if (info == null) return;
+        String text = new String(info, StandardCharsets.UTF_8);
+        if (!app.wants(text)) return;
+        byte[] apk = download("saba.apk", AppUpdate.MAX_BYTES);
+        if (apk != null) app.store(text, apk);
+    }
+
+    /** Opens Android's own installer, which asks the player to confirm. */
+    private void installApp() {
+        int version = app.ready();
+        if (version == 0) return;
+        Uri uri = Uri.parse("content://" + getPackageName() + ".apk/" + app.file(version).getName());
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri, ApkProvider.TYPE)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (ActivityNotFoundException | SecurityException e) {
+            tell("failed");
+        }
     }
 
     private void tell(String result) {
@@ -155,8 +186,8 @@ public class MainActivity extends Activity {
     }
 
     /** null when nothing was published yet. */
-    private static byte[] download() throws IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(UPDATE_URL).openConnection();
+    private static byte[] download(String name, int max) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(RELEASE + name).openConnection();
         try {
             c.setConnectTimeout(10_000);
             c.setReadTimeout(20_000);
@@ -169,7 +200,7 @@ public class MainActivity extends Activity {
             try (InputStream in = c.getInputStream()) {
                 for (int n; (n = in.read(buf)) > 0; ) {
                     out.write(buf, 0, n);
-                    if (out.size() > Updates.MAX_BYTES) throw new IOException("too large");
+                    if (out.size() > max) throw new IOException("too large");
                 }
             }
             return out.toByteArray();
@@ -232,6 +263,17 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void checkUpdate() {
             main.post(() -> checkForUpdate(true));
+        }
+
+        /** Version of the app that waits for the player's agreement, or 0. */
+        @JavascriptInterface
+        public int appUpdate() {
+            return app.ready();
+        }
+
+        @JavascriptInterface
+        public void installApp() {
+            main.post(MainActivity.this::installApp);
         }
 
         @JavascriptInterface

@@ -71,6 +71,31 @@ public class UpdatesTest {
         is(at(h, 1).open(), 0);
         Files.writeString(new File(h, "state").toPath(), "active=\\uZZ");
         is(at(h, 1).open(), 0);
+
+        // the app itself
+        File d = new File(home(), "app");
+        AppUpdate app = new AppUpdate(d, 4);
+        byte[] apk = read("5.apk");
+        String info = new String(read("app.txt")), other = info.replaceFirst("5", "6");
+        is(app.ready(), 0);
+        is(app.wants(info.replaceFirst("5", "4")), false); // already installed
+        is(app.wants(info), true);
+        for (byte[] bad : new byte[][]{java.util.Arrays.copyOf(apk, 100), new byte[0]}) {
+            try { app.store(info, bad); throw new AssertionError("accepted a damaged app"); } catch (java.io.IOException e) { }
+        }
+        for (String bad : new String[]{"", "<html>login page</html>", "5", "5 abc", "../5 " + info.substring(2)}) {
+            try { app.wants(bad); throw new AssertionError("accepted " + bad); } catch (java.io.IOException e) { }
+        }
+        is(app.ready(), 0);
+        app.store(info, apk);
+        is(new AppUpdate(d, 4).ready(), 5);
+        is(java.util.Arrays.equals(Files.readAllBytes(app.file(5).toPath()), apk), true);
+        is(app.wants(info), false); // no second download
+        is(app.wants(other), true);
+        app.store(other, apk);
+        is(app.ready(), 6);
+        is(d.list().length, 1);
+        is(new AppUpdate(d, 6).ready(), 0); // after it was installed
         System.out.println("updates: all passed");
     }
 }

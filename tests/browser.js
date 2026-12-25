@@ -249,6 +249,38 @@ const parts = {
   await text('להמשיך את הלוח הקודם');
   assert.equal(await G((g) => g.puzzle.level), 'easy');
 },
+'a new app is offered': async ({ page, shot, text, back, set }) => {
+  const title = page.getByText('יש עדכון חדש'), installs = () => page.evaluate(() => window.installs);
+  await page.addInitScript(() => {
+    window.installs = 0; window.waiting = 5;
+    const f = (r) => () => r;
+    window.Phone = { ready: f(), version: f(7), checkUpdate: f(), restart: f(), vibrate: f(), setDark: f(), appUpdate: () => waiting, installApp: () => { installs++; } };
+  });
+  await page.reload();
+  await title.waitFor();
+  await shot('14-new-app');
+  await text('לא עכשיו');
+  // not again today, neither on return nor on a new start
+  await page.reload();
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  assert.equal(await title.count(), 0);
+  // tomorrow, but never over a board
+  await page.evaluate(() => { GM.debug.store.asked = '2000-01-01'; GM.debug.begin('classic', 'easy', 'x'); document.dispatchEvent(new Event('visibilitychange')); GM.updateResult('app'); });
+  assert.equal(await title.count(), 0);
+  await back();
+  await title.waitFor();
+  await text('עדכן');
+  assert.equal(await installs(), 1);
+  // asking in the settings always answers
+  await text('הגדרות');
+  await page.evaluate(() => GM.updateResult('app'));
+  await title.waitFor();
+  assert.equal(await back(), true);
+  assert.equal(await installs(), 1);
+  // nothing waiting: nothing shown
+  await page.evaluate(() => { waiting = 0; GM.debug.store.asked = null; while (GM.back()); });
+  assert.equal(await title.count(), 0);
+},
 'updates in settings': async ({ page, shot, text }) => {
   await page.addInitScript(() => {
     window.calls = [];

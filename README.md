@@ -27,3 +27,7 @@ Needs the Android SDK (platform 35) and JDK 17+. Only needed when `android/` cha
 always sign with the same key, or the phone will refuse the update.
 
     cd android && gradle assembleRelease -Pkeystore=/path/saba.jks -PkeystorePassword=...
+    node tools/app.js android/app/build/outputs/apk/release/app-release.apk
+
+After merging to `main`, phones with version 1.3 or later download `release/saba.apk` in the
+background and offer it on the home screen, once a day until it is installed.

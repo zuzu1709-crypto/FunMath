@@ -97,7 +97,20 @@
         el('div', { class: 'pair' },
           el('button', { class: 'big low', onclick: stats }, icon('stats'), 'הישגים'),
           el('button', { class: 'big low', onclick: () => { returnTo = 'home'; settings(); } }, icon('gear'), 'הגדרות'))));
+    offerApp();
   }
+
+  /** A new version of the app itself needs the player's agreement. Offered here only, once a day. */
+  function offerApp(anyway) {
+    const P = root.Phone;
+    if (!P || !P.appUpdate || !P.appUpdate() || !dialog.hidden) return;
+    if (!anyway && (screen !== 'home' || store.asked === today())) return;
+    store.asked = today();
+    store.write();
+    ask('יש עדכון חדש', 'לוחצים "עדכן", ואז מאשרים במסך שייפתח. המשחקים שלך נשמרים.', [
+      ['עדכן', () => P.installApp(), true], ['לא עכשיו', () => {}]]);
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) offerApp(); });
 
   function levels() {
     const notes = { easy: 'חיבור וחיסור, צעד אחרי צעד', medium: 'גם כפל וחילוק, עם קצת מחשבה', hard: 'לוח גדול, צריך להשוות אפשרויות', expert: 'הרבה משבצות ריקות והרבה מחשבה', master: 'לימים שבא לך אתגר אמיתי' };
@@ -486,6 +499,10 @@
   }
   GM.updateResult = function (result) {
     if (screen !== 'settings') return;
+    if (result === 'app') {
+      settings();
+      return offerApp(true);
+    }
     if (result === 'ready') {
       updateNote = 'יש גרסה חדשה. היא תופיע בפתיחה הבאה';
       ask('יש גרסה חדשה', 'הלוח וההישגים נשמרים', [

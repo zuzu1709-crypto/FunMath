@@ -26,7 +26,7 @@ import java.util.Properties;
  * i32 version, i32 oldest app shell it runs on, u16 count, then per file UTF name, i32 length, bytes.
  */
 final class Updates {
-    static final int SHELL = 1; // raise when MainActivity offers something new to the game
+    static final int SHELL = 2; // raise when MainActivity offers something new to the game
     static final int MAX_BYTES = 5_000_000;
     private static final int MAX_TRIES = 2;
 
@@ -155,7 +155,7 @@ final class Updates {
         return name.matches("[a-z0-9]+(/[a-z0-9]+)*\\.[a-z0-9]+");
     }
 
-    private static byte[] sha256(byte[] b, int from) throws IOException {
+    static byte[] sha256(byte[] b, int from) throws IOException {
         try {
             MessageDigest d = MessageDigest.getInstance("SHA-256");
             d.update(b, from, b.length - from);

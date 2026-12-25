@@ -30,10 +30,11 @@
       this.stats = data.stats || {};   // level -> {started, solved, best, total}
       this.days = data.days || {};     // days on which any board was solved
       this.daily = data.daily || {};   // daily boards solved
+      this.asked = data.asked || null; // day on which a new app was last offered
     }
     write() {
-      const { settings, saves, last, stats, days, daily } = this;
-      try { this.backend.setItem(KEY, JSON.stringify({ settings, saves, last, stats, days, daily })); }
+      const { settings, saves, last, stats, days, daily, asked } = this;
+      try { this.backend.setItem(KEY, JSON.stringify({ settings, saves, last, stats, days, daily, asked })); }
       catch (e) { /* storage full or blocked: the game still works */ }
     }
     level(name) {
