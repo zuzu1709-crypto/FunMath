@@ -15,6 +15,7 @@
     medium: { name: 'בינוני', cols: 9, rows: 9,  eqs: [8, 9],   blanks: [9, 11],  max: 50, ops: '+++---*/', start: 3, stuck: [1, 1], pairs: 3 },
     hard:   { name: 'קשה',    cols: 9, rows: 11, eqs: [11, 12], blanks: [13, 16], max: 99, ops: '++--**//', start: 2, stuck: [2, 3], pairs: 5 },
     expert: { name: 'מומחה',  cols: 9, rows: 11, eqs: [13, 14], blanks: [18, 21], max: 99, ops: '++--**//', start: 1, stuck: [4, 6], pairs: 8 },
+    master: { name: 'אלוף',   cols: 9, rows: 11, eqs: [14, 15], blanks: [20, 21], max: 99, ops: '++--**//', start: 1, stuck: [7, 9], pairs: 12 },
   };
 
   /** Seeded random numbers (xorshift32). Every step stays inside 32-bit integers. */

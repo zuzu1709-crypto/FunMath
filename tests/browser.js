@@ -57,7 +57,7 @@ const parts = {
     const cut = await page.evaluate(() => { const a = document.getElementById('app'); return a.scrollHeight - a.clientHeight; });
     assert.ok(cut <= 0, `home is cut on ${w}x${h}: ${cut}`);
     const small = {};
-    for (const level of ['easy', 'medium', 'hard', 'expert']) {
+    for (const level of ['easy', 'medium', 'hard', 'expert', 'master']) {
       const m = await page.evaluate((level) => {
         let cell = 99, tile = 99, bad = [];
         for (let s = 0; s < 25; s++) {
@@ -83,6 +83,34 @@ const parts = {
   await shot('2-levels');
 },
 
+'end screen and the hardest level': async ({ page, shot, text, back, G }) => {
+  await text('משחק חדש'); await page.locator('[data-level="master"]').tap();
+  await page.locator('.board').waitFor();
+  assert.equal(await G((g) => g.puzzle.level), 'master');
+  const solve = (level, hints) => page.evaluate(([level, hints]) => {
+    GM.debug.begin('classic', level, 'end' + hints);
+    const g = GM.debug.current().game;
+    g.seconds = 754;
+    for (let k = 0; k < hints; k++) g.hint();
+    while (g.blanks.length - Object.keys(g.slot).length > 1) g.place(g.puzzle.bank.findIndex((n, t) => !g.tileUsed(t) && n === g.puzzle.cells[g.selected].v));
+    [...document.querySelectorAll('.tile')].find((t) => !g.tileUsed(+t.dataset.t)).click();
+  }, [level, hints]);
+  for (const [w, h, level, hints, say] of [[320, 540, 'master', 1, 'רמז אחד'], [360, 640, 'master', 2, '2'], [360, 740, 'expert', 3, '3'], [800, 1280, 'hard', 0, 'בלי רמזים!'], [1280, 800, 'master', 2, '2'], [960, 600, 'easy', 0, 'בלי רמזים!']]) {
+    await view(page, w, h);
+    await solve(level, hints);
+    await page.locator('.rows').waitFor();
+    const t = (await page.locator('.rows .row b').allInnerTexts());
+    assert.equal(t[2], say);
+    assert.match(t[1], /^12:34/);
+    const m = await page.evaluate(() => { const a = document.getElementById('app'); return [a.scrollHeight - a.clientHeight, ...[...a.querySelectorAll('.frame,.rows,button.big')].map((e) => e.getBoundingClientRect()).map((r) => r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight)]; });
+    assert.ok(m[0] <= 1 && m.slice(1).every(Boolean), `${w}x${h} ${m}`);
+    await page.waitForTimeout(2000);
+    await shot('w-' + w + 'x' + h);
+  }
+  assert.equal(await back(), true);
+  assert.equal(await page.getByText('להמשיך לשחק').count(), 0);
+},
+
 'tablets': async ({ page, shot, text, back }) => {
   for (const [w, h, least] of [[600, 960, 50], [768, 1024, 50], [800, 1280, 72], [1024, 1366, 76], [960, 600, 50], [1024, 768, 64], [1280, 800, 68], [1366, 1024, 80]]) {
     await view(page, w, h);
@@ -95,7 +123,7 @@ const parts = {
     };
     await cut('home');
     const big = {};
-    for (const level of ['easy', 'medium', 'hard', 'expert']) {
+    for (const level of ['easy', 'medium', 'hard', 'expert', 'master']) {
       const m = await page.evaluate((level) => {
         let cell = 999, tile = 999; const bad = [];
         const hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
@@ -185,7 +213,10 @@ const parts = {
   await tapWrong(); await tapWrong();
   await text('לנסות שוב את הלוח');
   while (!(await G((g) => g.solved))) await tapRight();
+  assert.equal(await page.locator('.confetti i').count(), 70);
+  await shot('8-confetti');
   await page.getByText('כל הכבוד, סבא איציק!').waitFor();
+  assert.match(await page.locator('.rows').innerText(), /בינוני[^]*בלי רמזים/);
   await shot('8-win');
   await text('למסך הראשי');
   assert.equal(await page.getByText('להמשיך לשחק').count(), 0);
@@ -202,7 +233,7 @@ const parts = {
   await back();
   await text('הישגים');
   assert.equal(await page.locator('.tiles b').first().innerText(), '1');
-  assert.equal(await page.locator('section').count(), 4);
+  assert.equal(await page.locator('section').count(), 5);
   assert.doesNotMatch(await page.locator('#app').innerText(), /object|undefined|NaN/);
   await shot('10-stats');
   await back();

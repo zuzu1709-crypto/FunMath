@@ -122,7 +122,6 @@ li b { width: 38px; height: 38px; border-radius: 50%; background: var(--main); c
 .card { background: var(--bg); border-radius: 24px; padding: 26px 20px 20px; width: 100%; max-width: 420px; display: grid; gap: 14px; text-align: center; }
 .card h2 { font-size: 30px; }
 .card p { font-size: 22px; color: var(--soft); margin-bottom: 6px; }
-.win h2 { font-size: 36px; }
 
 /* Low screens: give the height to the board */
 @media (max-height: 690px) {
@@ -168,3 +167,35 @@ li b { width: 38px; height: 38px; border-radius: 50%; background: var(--main); c
 [data-wide="1"] .screen-play .board { direction: ltr; }
 [data-wide="1"] #app.screen-home { max-width: none; display: grid; grid-template-columns: 1fr 1fr; align-items: center; justify-content: stretch; }
 [data-wide="1"] .screen-home .hello { padding: 0 18px; }
+
+/* a solved board */
+.confetti { position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; pointer-events: none; z-index: 20; }
+.confetti i { position: absolute; top: -24px; width: 11px; height: 17px; animation: fall 2s linear both; }
+@keyframes fall { to { transform: translate(var(--drift), 108vh) rotate(760deg); } }
+[data-tablet="1"] .confetti i { width: 17px; height: 26px; }
+@media (prefers-reduced-motion: reduce) { .confetti { display: none; } }
+
+#app.screen-win { max-width: none; background: linear-gradient(#1a5cc8, #0a2f78); color: #fff; align-items: center; justify-content: space-evenly; padding: 8px 18px; }
+.trophy { text-align: center; }
+.trophy h1 { font-size: 30px; color: #ffe08a; }
+.trophy .icon { width: 58px; height: 50px; margin-bottom: -7px; }
+.frame { background: #fff; border: 6px solid #bcd3fb; border-radius: 18px; padding: 12px; display: table; margin: 0 auto; }
+.frame .cell, .frame .cell.locked { background: #e3f4ee; color: #1b1710; }
+.frame .cell.blank.filled { color: #0f7a45; }
+.result { width: 100%; max-width: 440px; display: grid; gap: 10px; }
+.rows { background: rgba(255, 255, 255, .13); border-radius: 16px; overflow: hidden; }
+.rows .row { font-size: 21px; padding: 7px 16px; border-color: rgba(255, 255, 255, .25); }
+.rows .row:first-child { border-top: 0; }
+.result .big { background: #fff; color: #174fa8; border-color: #fff; min-height: 60px; padding: 6px 14px; }
+.result .plain { background: none; color: #fff; border-color: transparent; min-height: 50px; }
+[data-wide="1"] #app.screen-win { flex-direction: row; }
+[data-wide="1"] .result { width: 400px; }
+@media (max-height: 690px) {
+  .trophy h1 { font-size: 25px; }
+  .trophy .icon { width: 44px; height: 38px; }
+  .frame { padding: 7px; border-width: 4px; }
+  .rows .row { font-size: 19px; padding: 4px 14px; }
+  .result { gap: 6px; }
+  .result .big { min-height: 52px; font-size: 22px; }
+  .result .plain { min-height: 42px; }
+}
