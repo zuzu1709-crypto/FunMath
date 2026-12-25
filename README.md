@@ -14,13 +14,12 @@
 
 ## Sending an update to the phones
 
-1. Change `web/` and raise the number in `web/version.txt`.
-2. Merge to `main`. The workflow tests, signs and publishes it to the `updates` branch.
-3. Phones fetch it in the background and show it the next time the game is opened.
+1. Change `web/`, raise the number in `web/version.txt`, and run `node tools/bundle.js`.
+2. Run the tests and merge to `main`. That is all: phones fetch `release/game.bundle` from `main`
+   in the background and show it the next time the game is opened.
 
-The workflow needs one repository secret, `UPDATE_KEY`: the private key that matches
-`UPDATE_KEY` in `MainActivity.java`. Without it nothing is published. A version that fails to open
-is dropped by the phone, which goes back to the previous one.
+A version that fails to open is dropped by the phone, which goes back to the previous one.
+Whoever can write to `main` can change the game, so keep the GitHub account protected.
 
 ## Build
 

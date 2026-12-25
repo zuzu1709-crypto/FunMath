@@ -10,21 +10,19 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
-import java.security.GeneralSecurityException;
-import java.security.KeyFactory;
-import java.security.PublicKey;
-import java.security.Signature;
-import java.security.spec.X509EncodedKeySpec;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
 import java.util.Properties;
 
 /**
  * Keeps downloaded versions of the game. No Android classes here, so it is tested on a computer.
  *
- * A new version is accepted only when signed with our key. It then has to prove itself: until the
+ * A download is accepted only when complete (checksum). It then has to prove itself: until the
  * game reports that it opened, it is on trial, and after MAX_TRIES failed openings it is dropped
  * for good and the previous version is used. Version 0 stands for "the one packed in the app".
  *
- * File format: u16 signature length, signature, then the signed part:
+ * File format, made by tools/bundle.js: 32 bytes SHA-256 of the rest, then
  * i32 version, i32 oldest app shell it runs on, u16 count, then per file UTF name, i32 length, bytes.
  */
 final class Updates {
@@ -34,13 +32,11 @@ final class Updates {
 
     private final File dir;
     private final int packed;
-    private final PublicKey key;
     private final Properties state = new Properties();
 
-    Updates(File dir, int packed, byte[] publicKey) throws GeneralSecurityException {
+    Updates(File dir, int packed) {
         this.dir = dir;
         this.packed = packed;
-        this.key = KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(publicKey));
         dir.mkdirs();
         try (InputStream in = new FileInputStream(new File(dir, "state"))) {
             state.load(in);
@@ -111,15 +107,11 @@ final class Updates {
     }
 
     /** Checks and stores a downloaded file. True when a new version now waits to be opened. */
-    synchronized boolean install(byte[] file) throws IOException, GeneralSecurityException {
-        DataInputStream head = new DataInputStream(new ByteArrayInputStream(file));
-        byte[] sig = new byte[head.readUnsignedShort()];
-        head.readFully(sig);
-        int from = 2 + sig.length;
-        Signature check = Signature.getInstance("SHA256withECDSA");
-        check.initVerify(key);
-        check.update(file, from, file.length - from);
-        if (!check.verify(sig)) throw new GeneralSecurityException("not signed by us");
+    synchronized boolean install(byte[] file) throws IOException {
+        int from = 32;
+        if (file.length < from || !Arrays.equals(sha256(file, from), Arrays.copyOf(file, from))) {
+            throw new IOException("damaged or incomplete");
+        }
 
         DataInputStream in = new DataInputStream(new ByteArrayInputStream(file, from, file.length - from));
         int version = in.readInt();
@@ -161,6 +153,16 @@ final class Updates {
 
     static boolean validName(String name) {
         return name.matches("[a-z0-9]+(/[a-z0-9]+)*\\.[a-z0-9]+");
+    }
+
+    private static byte[] sha256(byte[] b, int from) throws IOException {
+        try {
+            MessageDigest d = MessageDigest.getInstance("SHA-256");
+            d.update(b, from, b.length - from);
+            return d.digest();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IOException(e);
+        }
     }
 
     static int parseVersion(InputStream in) throws IOException {

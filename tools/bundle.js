@@ -1,12 +1,10 @@
-// Packs web/ into one signed update file. The format is described in Updates.java.
-// Usage: UPDATE_KEY="<private key, PEM>" node tools/bundle.js <output file> [web folder]
+// Packs web/ into release/game.bundle, the file the phones download. Format: see Updates.java.
+// Usage: node tools/bundle.js [output file] [web folder]
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const SHELL = 1; // oldest app that can run this game; raise together with Updates.SHELL when web/ needs it
 
-const [out, web = path.join(__dirname, '../web')] = process.argv.slice(2);
-const key = process.env.UPDATE_KEY;
-if (!out || !key) { console.error('Needs an output file and UPDATE_KEY'); process.exit(1); }
+const [out = path.join(__dirname, '../release/game.bundle'), web = path.join(__dirname, '../web')] = process.argv.slice(2);
 const version = Number(fs.readFileSync(path.join(web, 'version.txt'), 'utf8'));
 if (!Number.isInteger(version) || version < 1) throw new Error('web/version.txt must hold a whole number');
 
@@ -21,6 +19,6 @@ for (const name of files) {
   parts.push(u16(name.length), Buffer.from(name), i32(data.length), data);
 }
 const body = Buffer.concat(parts);
-const sig = crypto.sign('sha256', body, key);
-fs.writeFileSync(out, Buffer.concat([u16(sig.length), sig, body]));
+fs.mkdirSync(path.dirname(out), { recursive: true });
+fs.writeFileSync(out, Buffer.concat([crypto.createHash('sha256').update(body).digest(), body]));
 console.log(`version ${version}: ${files.length} files, ${body.length} bytes`);

@@ -10,7 +10,7 @@ public class UpdatesTest {
     static int n;
 
     static byte[] read(String f) throws Exception { return Files.readAllBytes(dir.resolve(f)); }
-    static Updates at(File home, int packed) throws Exception { return new Updates(home, packed, read("ours.pub")); }
+    static Updates at(File home, int packed) throws Exception { return new Updates(home, packed); }
     static File home() { return dir.resolve("home" + n++).toFile(); }
     static void is(Object got, Object want) { if (!got.equals(want)) throw new AssertionError("got " + got + ", wanted " + want); }
     static void refused(Updates u, byte[] b) {
@@ -53,9 +53,8 @@ public class UpdatesTest {
         is(at(h, 13).open(), 0);
         is(at(h, 13).install(read("12.bundle")), false);
 
-        // forged, damaged and cut files
+        // damaged and cut files, and a login page of some public network
         u = at(home(), 1);
-        refused(u, read("forged.bundle"));
         byte[] b = read("14.bundle");
         b[b.length - 5] ^= 1;
         refused(u, b);

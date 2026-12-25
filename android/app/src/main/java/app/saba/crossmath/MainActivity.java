@@ -10,7 +10,6 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
-import android.util.Base64;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
@@ -35,9 +34,7 @@ import java.util.Collections;
  */
 public class MainActivity extends Activity {
     private static final String UPDATE_URL =
-            "https://raw.githubusercontent.com/zuzu1709-crypto/FunMath/updates/game.bundle";
-    private static final String UPDATE_KEY =
-            "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE/L2ZDGYJRi8KwiMEzScpvbB1HVd0nFDBDah7R6npgR4tSSqP548VRhS013Tgh81qxWwtnuGbpWtRezBKU4a7Dg==";
+            "https://raw.githubusercontent.com/zuzu1709-crypto/FunMath/main/release/game.bundle";
     private static final String HOST = "appassets.androidplatform.net"; // reserved, never a real site
     private static final long CHECK_EVERY = 6 * 60 * 60 * 1000L;
     private static final long AWAY_LONG_ENOUGH = 10 * 60 * 1000L;
@@ -62,7 +59,7 @@ public class MainActivity extends Activity {
         }
         try (InputStream in = getAssets().open("version.txt")) {
             packed = Updates.parseVersion(in);
-            updates = new Updates(new File(getFilesDir(), "game"), packed, Base64.decode(UPDATE_KEY, Base64.DEFAULT));
+            updates = new Updates(new File(getFilesDir(), "game"), packed);
         } catch (Exception e) {
             updates = null; // the packed game still works
         }
