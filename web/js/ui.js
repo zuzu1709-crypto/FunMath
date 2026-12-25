@@ -179,20 +179,35 @@
     if (cur.game.failed) sayFailed();
   }
 
-  /** As large as the screen allows, up to 58px a square. */
+  /** Tablets get larger everything, and on their side the board and the numbers sit next to each other. */
+  function fit() {
+    const W = root.innerWidth, H = root.innerHeight;
+    const tablet = Math.min(W, H) >= 600;
+    const wide = tablet && W > H;
+    const zoom = tablet ? Math.max(1, Math.min(1.6, wide ? W / 900 : W / 560, wide ? H / 560 : H / 740)) : 1;
+    const d = document.documentElement;
+    d.dataset.tablet = tablet ? '1' : '0';
+    d.dataset.wide = wide ? '1' : '0';
+    d.style.setProperty('--zoom', zoom);
+    size();
+  }
+  /** Squares and tray numbers as large as the screen allows, up to a comfortable maximum. */
   function size() {
     if (screen !== 'play') return;
+    const tablet = document.documentElement.dataset.tablet === '1';
+    const wide = document.documentElement.dataset.wide === '1';
     const { cols, rows } = cur.puzzle;
     const count = cur.puzzle.bank.length;
-    const W = app.clientWidth;
-    const perRow = count <= 14 ? Math.min(7, Math.max(5, Math.ceil(count / 2))) : 7;
-    const gap = 6;
-    const tile = Math.min(62, Math.floor((W - 16 - gap * (perRow - 1)) / perRow));
-    cur.tray.style.gridTemplateColumns = `repeat(${perRow}, ${tile}px)`;
-    cur.tray.style.setProperty('--tile', tile + 'px');
     const area = cur.board.parentElement;
     cur.board.style.setProperty('--cell', '0px');
-    const cell = Math.floor(Math.min(58, (W - 10) / cols, (area.clientHeight - 6) / rows) * 2) / 2;
+    cur.board.style.gridTemplateColumns = cur.board.style.gridTemplateRows = 'none';
+    const perRow = wide ? (count <= 12 ? 3 : 4)
+      : count <= 14 ? Math.min(7, Math.max(5, Math.ceil(count / 2))) : tablet ? 9 : 7;
+    const gap = 6;
+    const tile = Math.min(tablet ? 84 : 62, Math.floor((cur.tray.clientWidth - 16 - gap * (perRow - 1)) / perRow));
+    cur.tray.style.gridTemplateColumns = `repeat(${perRow}, ${tile}px)`;
+    cur.tray.style.setProperty('--tile', tile + 'px');
+    const cell = Math.floor(Math.min(tablet ? 96 : 58, (area.clientWidth - 10) / cols, (area.clientHeight - 6) / rows) * 2) / 2;
     cur.board.style.setProperty('--cell', cell + 'px');
     cur.board.style.gridTemplateColumns = `repeat(${cols}, ${cell}px)`;
     cur.board.style.gridTemplateRows = `repeat(${rows}, ${cell}px)`;
@@ -457,7 +472,8 @@
   }
   GM.back = () => GM_back();
 
-  root.addEventListener('resize', size);
+  root.addEventListener('resize', fit);
+  fit();
   document.documentElement.dataset.big = S.big ? '1' : '0';
   GM.debug = { store, current: () => cur, begin };
   home();

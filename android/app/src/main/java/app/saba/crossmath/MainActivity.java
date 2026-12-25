@@ -1,6 +1,7 @@
 package app.saba.crossmath;
 
 import android.app.Activity;
+import android.content.pm.ActivityInfo;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -55,6 +56,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        // Phones stay upright; tablets may also be used on their side.
+        if (getResources().getConfiguration().smallestScreenWidthDp < 600) {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        }
         try (InputStream in = getAssets().open("version.txt")) {
             packed = Updates.parseVersion(in);
             updates = new Updates(new File(getFilesDir(), "game"), packed, Base64.decode(UPDATE_KEY, Base64.DEFAULT));

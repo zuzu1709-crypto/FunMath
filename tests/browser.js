@@ -8,6 +8,13 @@ const URL = 'file://' + path.resolve(__dirname, '../web/index.html');
 const out = process.argv[2];
 const PAUSE = 300; // longer than the double-tap guard
 
+// Resizes and waits until the page has laid itself out again.
+async function view(page, width, height) {
+  await page.setViewportSize({ width, height });
+  await page.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [width, height]);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+
 async function part(browser, name, run) {
   const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: 'he-IL' });
   const page = await ctx.newPage();
@@ -44,8 +51,8 @@ const parts = {
 'sizes': async ({ page, shot, text, back, G, tapRight, tapWrong, set }) => {
   await shot('1-home');
   // 25 boards of every level on every screen: nothing overlaps or leaves the screen.
-  for (const [w, h] of [[320, 540], [320, 640], [360, 600], [360, 640], [360, 740], [393, 800], [412, 860], [600, 900]]) {
-    await page.setViewportSize({ width: w, height: h });
+  for (const [w, h] of [[320, 540], [320, 640], [360, 600], [360, 640], [360, 740], [393, 800], [412, 860]]) {
+    await view(page, w, h);
     await page.evaluate(() => { while (GM.back()); });
     const cut = await page.evaluate(() => { const a = document.getElementById('app'); return a.scrollHeight - a.clientHeight; });
     assert.ok(cut <= 0, `home is cut on ${w}x${h}: ${cut}`);
@@ -70,10 +77,61 @@ const parts = {
     }
     console.log(`${w}x${h} smallest square/tray px`, JSON.stringify(small));
   }
-  await page.setViewportSize({ width: 360, height: 740 });
+  await view(page, 360, 740);
   await page.evaluate(() => { GM.debug.store.saves = {}; while (GM.back()); });
   await text('משחק חדש');
   await shot('2-levels');
+},
+
+'tablets': async ({ page, shot, text, back }) => {
+  for (const [w, h, least] of [[600, 960, 50], [768, 1024, 50], [800, 1280, 72], [1024, 1366, 76], [960, 600, 50], [1024, 768, 64], [1280, 800, 68], [1366, 1024, 80]]) {
+    await view(page, w, h);
+    await page.evaluate(() => { GM.debug.store.saves = {}; while (GM.back()); });
+    const cut = async (name) => {
+      const m = await page.evaluate(() => { const a = document.getElementById('app'), r = [...a.querySelectorAll('button')].map((b) => b.getBoundingClientRect());
+        return { tall: a.scrollHeight - a.clientHeight, out: r.filter((q) => q.left < 0 || q.right > innerWidth + 0.5).length, min: Math.min(...r.map((q) => q.height)) }; });
+      assert.equal(m.out, 0, `${name} on ${w}x${h}`);
+      if (name === 'home') assert.ok(m.tall <= 1, `home is cut on ${w}x${h}: ${m.tall}`);
+    };
+    await cut('home');
+    const big = {};
+    for (const level of ['easy', 'medium', 'hard', 'expert']) {
+      const m = await page.evaluate((level) => {
+        let cell = 999, tile = 999; const bad = [];
+        const hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+        for (let s = 0; s < 15; s++) {
+          GM.debug.begin('classic', level, 'fit' + s);
+          const r = (q) => document.querySelector(q).getBoundingClientRect();
+          const tiles = [...document.querySelectorAll('.tile')].map((t) => t.getBoundingClientRect());
+          const all = [r('.board'), r('header'), r('footer'), { left: Math.min(...tiles.map((t) => t.left)), right: Math.max(...tiles.map((t) => t.right)), top: tiles[0].top, bottom: tiles[tiles.length - 1].bottom }];
+          if (all.some((a, i) => a.left < -0.5 || a.top < -0.5 || a.right > innerWidth + 0.5 || a.bottom > innerHeight + 0.5 || all.some((b, j) => i < j && hit(a, b)))) bad.push(s);
+          if ([...document.querySelectorAll('.cell,.tile')].some((e) => e.scrollWidth > e.clientWidth + 1)) bad.push('text ' + s);
+          cell = Math.min(cell, GM.debug.current().cell); tile = Math.min(tile, tiles[0].height);
+        }
+        return { cell, tile, bad };
+      }, level);
+      assert.deepEqual(m.bad, [], `${level} on ${w}x${h}`);
+      assert.ok(m.cell >= least && m.tile >= 48, `${level} on ${w}x${h}: ${m.cell} ${m.tile}`);
+      big[level] = m.cell + '/' + Math.round(m.tile);
+    }
+    if (w === 800 || w === 1280) await shot('t-play-' + w);
+    // turning the tablet in the middle of a board
+    await view(page, h, w);
+    await page.waitForFunction(([W, H]) => {
+      const b = document.querySelector('.board').getBoundingClientRect();
+      return innerWidth === W && innerHeight === H && b.left >= 0 && b.top >= 0 && b.right <= W && b.bottom <= H;
+    }, [h, w], { timeout: 5000 });
+    await view(page, w, h);
+    await page.evaluate(() => { while (GM.back()); });
+    if (w === 800 || w === 1280) await shot('t-home-' + w);
+    await text('משחק חדש'); await cut('levels'); await back();
+    await text('הגדרות'); await cut('settings');
+    if (w === 1280) await shot('t-settings-' + w);
+    await back();
+    await page.getByText('אתגר יומי').tap(); await cut('daily');
+    if (w === 800) await shot('t-daily-' + w);
+    console.log(`${w}x${h} smallest square/tray px`, JSON.stringify(big));
+  }
 },
 
 'mistakes and touch': async ({ page, shot, text, back, G, tapRight, tapWrong, set }) => {

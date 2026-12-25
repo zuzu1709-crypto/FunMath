@@ -10,8 +10,8 @@ android {
         applicationId 'app.saba.crossmath'
         minSdk 26
         targetSdk 34
-        versionCode 1   // raise for every update, or the phone refuses it
-        versionName '1.0'
+        versionCode 2   // raise for every update, or the phone refuses it
+        versionName '1.1'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

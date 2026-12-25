@@ -145,3 +145,26 @@ li b { width: 38px; height: 38px; border-radius: 50%; background: var(--main); c
 }
 
 .update-note { padding: 2px 16px 12px; font-size: 19px; color: var(--soft); }
+
+/* Tablets: --zoom is set in ui.js. The board sizes itself, so the play screen is not zoomed. */
+[data-tablet="1"] #app:not(.screen-play), [data-tablet="1"] .card { zoom: var(--zoom); }
+[data-tablet="1"] #app.screen-play { max-width: 900px; }
+[data-tablet="1"] .screen-play header { padding: 12px 20px; }
+[data-tablet="1"] .screen-play header h1 { font-size: 34px; }
+[data-tablet="1"] .screen-play .note { font-size: 21px; }
+[data-tablet="1"] .screen-play .round { width: 64px; height: 64px; }
+[data-tablet="1"] .screen-play .round .icon { width: 34px; height: 34px; }
+[data-tablet="1"] .screen-play .tray { gap: 6px; padding: 10px 8px; }
+[data-tablet="1"] .screen-play .tile { height: calc(var(--tile) * .9); max-height: none; font-size: calc(var(--tile) * .5); }
+[data-tablet="1"] .screen-play footer { padding: 6px 20px 16px; }
+[data-tablet="1"] .screen-play .tool { min-height: 72px; font-size: 27px; }
+[data-wide="1"] #app.screen-play { max-width: none; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "tools board" "tray board" "foot board"; direction: ltr;
+  grid-template-columns: 366px minmax(0, 1fr); }
+[data-wide="1"] .screen-play > * { direction: rtl; }
+[data-wide="1"] .screen-play header { grid-area: tools; }
+[data-wide="1"] .screen-play .tray { grid-area: tray; direction: ltr; align-content: center; }
+[data-wide="1"] .screen-play footer { grid-area: foot; }
+[data-wide="1"] .screen-play .area { grid-area: board; margin: 10px 0; }
+[data-wide="1"] .screen-play .board { direction: ltr; }
+[data-wide="1"] #app.screen-home { max-width: none; display: grid; grid-template-columns: 1fr 1fr; align-items: center; justify-content: stretch; }
+[data-wide="1"] .screen-home .hello { padding: 0 18px; }
