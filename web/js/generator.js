@@ -17,15 +17,19 @@
     expert: { name: 'מומחה',  cols: 9, rows: 11, eqs: [13, 14], blanks: [18, 21], max: 99, ops: '++--**//', start: 1, stuck: [4, 6], pairs: 8 },
   };
 
+  /** Seeded random numbers (xorshift32). Every step stays inside 32-bit integers. */
   GM.rng = function (seed) {
-    let h = 2166136261;
+    let h = -2128831035;
     for (const ch of String(seed)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-    return function () {
-      h = (h + 0x6d2b79f5) | 0;
-      let t = Math.imul(h ^ (h >>> 15), 1 | h);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    h = h || 1;
+    const next = function () {
+      h ^= h << 13;
+      h ^= h >>> 17;
+      h ^= h << 5;
+      return (Math.imul(h, -1640531535) >>> 0) / 4294967296;
     };
+    for (let i = 0; i < 8; i++) next(); // similar seeds drift apart
+    return next;
   };
 
   const int = (rand, lo, hi) => lo + Math.floor(rand() * (hi - lo + 1));

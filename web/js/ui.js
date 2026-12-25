@@ -28,6 +28,8 @@
     n.append(...kids.flat().filter((x) => x != null && x !== false));
     return n;
   }
+  // replaceChildren() is missing on phones with an old browser component
+  function fill(node, kids) { node.textContent = ''; node.append(...kids); }
   const ICONS = {
     back: '<path d="M4 12h15M13 6l6 6-6 6"/>',
     gear: '<circle cx="12" cy="12" r="2.9"/><path stroke-width="2" d="M19.0 10.3L21.7 10.5L21.7 13.5L19.0 13.7L18.2 15.7L19.9 17.8L17.8 19.9L15.7 18.2L13.7 19.0L13.5 21.7L10.5 21.7L10.3 19.0L8.3 18.2L6.2 19.9L4.1 17.8L5.8 15.7L5.0 13.7L2.3 13.5L2.3 10.5L5.0 10.3L5.8 8.3L4.1 6.2L6.2 4.1L8.3 5.8L10.3 5.0L10.5 2.3L13.5 2.3L13.7 5.0L15.7 5.8L17.8 4.1L19.9 6.2L18.2 8.3z"/>',
@@ -57,7 +59,7 @@
   function show(name, ...kids) {
     screen = name;
     app.className = 'screen-' + name;
-    app.replaceChildren(...kids.flat());
+    fill(app, kids.flat());
     app.scrollTop = 0;
     document.documentElement.dataset.theme = S.dark ? 'dark' : 'light';
     if (root.Phone) root.Phone.setDark(S.dark);
@@ -68,12 +70,12 @@
     el('div', { class: 'side' }, ...side));
 
   function ask(title, text, buttons, cls) {
-    dialog.replaceChildren(el('div', { class: 'card ' + (cls || ''), role: 'alertdialog', 'aria-label': title },
+    fill(dialog, [el('div', { class: 'card ' + (cls || ''), role: 'alertdialog', 'aria-label': title },
       el('h2', {}, title), text && el('p', {}, text),
-      buttons.map(([label, fn, main]) => el('button', { class: main ? 'big main' : 'big', onclick: () => { closeDialog(); fn(); } }, label))));
+      buttons.map(([label, fn, main]) => el('button', { class: main ? 'big main' : 'big', onclick: () => { closeDialog(); fn(); } }, label)))]);
     dialog.hidden = false;
   }
-  function closeDialog() { dialog.hidden = true; dialog.replaceChildren(); dialog.onback = null; }
+  function closeDialog() { dialog.hidden = true; fill(dialog, []); dialog.onback = null; }
 
   // ---------- home ----------
   function home() {
