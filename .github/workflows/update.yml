@@ -1,0 +1,43 @@
+# Merging to main sends the game to the phones: test, sign, and publish to the "updates" branch.
+name: Publish update
+on:
+  push:
+    branches: [main]
+    paths: ['web/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: publish-update
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: The version number must go up
+        run: |
+          new=$(cat web/version.txt)
+          old=$(git fetch -q origin updates 2>/dev/null && git show FETCH_HEAD:version.txt || echo 0)
+          echo "published: $old, new: $new"
+          test "$new" -gt "$old" || { echo "::error::Raise web/version.txt above $old"; exit 1; }
+      - name: Test
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          node --test tests/core.test.js
+          node tests/browser.js
+          sh tests/updates.sh
+      - name: Sign and publish
+        env:
+          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
+        run: |
+          mkdir "$RUNNER_TEMP/out"
+          node tools/bundle.js "$RUNNER_TEMP/out/game.bundle"
+          cp web/version.txt "$RUNNER_TEMP/out/"
+          cd "$RUNNER_TEMP/out"
+          git init -q -b updates
+          git add .
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Version $(cat version.txt)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" updates

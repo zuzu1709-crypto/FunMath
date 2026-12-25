@@ -401,9 +401,29 @@
       el('section', {}, el('h2', {}, 'תצוגה וצליל'),
         toggle('big', 'מספרים גדולים'), toggle('dark', 'מסך כהה'), toggle('sound', 'צלילים'),
         toggle('vibrate', 'רטט'), toggle('timer', 'להציג זמן'), toggle('sorted', 'לסדר את המספרים מקטן לגדול')),
-      choice('סימן החילוק', 'divide', [['÷', '÷'], [':', ':'], ['/', '/']]));
+      choice('סימן החילוק', 'divide', [['÷', '÷'], [':', ':'], ['/', '/']]),
+      root.Phone ? updates() : []);
     document.documentElement.dataset.big = S.big ? '1' : '0';
   }
+  // ---------- updates ----------
+  // They arrive on their own in the background; this is only for whoever wants to check now.
+  let updateNote = '';
+  function updates() {
+    const note = el('p', { class: 'update-note', role: 'status' }, updateNote || 'המשחק מתעדכן לבד');
+    return el('section', {}, el('h2', {}, 'גרסה ' + root.Phone.version()), note,
+      el('button', { class: 'option', onclick: () => { note.textContent = 'בודק...'; root.Phone.checkUpdate(); } }, 'לבדוק אם יש עדכון'));
+  }
+  GM.updateResult = function (result) {
+    if (screen !== 'settings') return;
+    if (result === 'ready') {
+      updateNote = 'יש גרסה חדשה. היא תופיע בפתיחה הבאה';
+      ask('יש גרסה חדשה', 'הלוח וההישגים נשמרים', [
+        ['לעבור אליה עכשיו', () => root.Phone.restart(), true], ['אחר כך', () => {}]]);
+    } else updateNote = result === 'none' ? 'זו הגרסה הכי חדשה' : 'לא הצלחתי לבדוק. אולי אין אינטרנט';
+    const y = app.scrollTop; settings(); app.scrollTop = y;
+    updateNote = '';
+  };
+
   function how() {
     const step = (n, t) => el('li', {}, el('b', {}, n), el('span', {}, t));
     show('how', header('איך משחקים?'),
@@ -439,4 +459,5 @@
   document.documentElement.dataset.big = S.big ? '1' : '0';
   GM.debug = { store, current: () => cur, begin };
   home();
+  if (root.Phone) root.Phone.ready(); // tells the app that this version works
 })(globalThis);

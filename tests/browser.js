@@ -160,6 +160,27 @@ const parts = {
   await text('להמשיך את הלוח הקודם');
   assert.equal(await G((g) => g.puzzle.level), 'easy');
 },
+'updates in settings': async ({ page, shot, text }) => {
+  await page.addInitScript(() => {
+    window.calls = [];
+    const f = (n, r) => (...a) => { calls.push(n); return r; };
+    window.Phone = { ready: f('ready'), version: f('version', 7), checkUpdate: f('checkUpdate'), restart: f('restart'), vibrate: f('vibrate'), setDark: f('setDark') };
+  });
+  await page.reload();
+  assert.equal((await page.evaluate(() => calls)).pop(), 'ready');
+  await text('הגדרות');
+  await page.getByText('גרסה 7').scrollIntoViewIfNeeded();
+  await text('לבדוק אם יש עדכון');
+  await page.evaluate(() => GM.updateResult('none'));
+  await page.getByText('זו הגרסה הכי חדשה').waitFor();
+  await shot('12-updates');
+  await page.evaluate(() => GM.updateResult('failed'));
+  await page.getByText('לא הצלחתי לבדוק').waitFor();
+  await page.evaluate(() => GM.updateResult('ready'));
+  await shot('13-update-ready');
+  await text('לעבור אליה עכשיו');
+  assert.ok((await page.evaluate(() => calls)).includes('restart'));
+},
 };
 
 (async () => {
