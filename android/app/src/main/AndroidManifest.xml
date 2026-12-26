@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- INTERNET is used only to fetch updates of the game and the app from their repository (MainActivity.download). The game page itself is cut off from the network. -->
+<!-- INTERNET is used only to fetch updates of the game and the app from their repository (MainActivity.download) and for duels through Firebase (Net). The game page itself is cut off from the network. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />

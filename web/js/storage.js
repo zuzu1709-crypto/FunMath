@@ -31,10 +31,12 @@
       this.days = data.days || {};     // days on which any board was solved
       this.daily = data.daily || {};   // daily boards solved
       this.asked = data.asked || null; // day on which a new app was last offered
+      this.duels = { won: 0, lost: 0, current: null, ...data.duels }; // current: a duel being played
+      this.duels.me = this.duels.me || {}; // this phone's identity in Firebase
     }
     write() {
-      const { settings, saves, last, stats, days, daily, asked } = this;
-      try { this.backend.setItem(KEY, JSON.stringify({ settings, saves, last, stats, days, daily, asked })); }
+      const { settings, saves, last, stats, days, daily, asked, duels } = this;
+      try { this.backend.setItem(KEY, JSON.stringify({ settings, saves, last, stats, days, daily, asked, duels })); }
       catch (e) { /* storage full or blocked: the game still works */ }
     }
     level(name) {

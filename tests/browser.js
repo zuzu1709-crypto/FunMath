@@ -281,6 +281,26 @@ const parts = {
   await page.evaluate(() => { waiting = 0; GM.debug.store.asked = null; while (GM.back()); });
   assert.equal(await title.count(), 0);
 },
+'home with duels': async ({ page, shot, text }) => {
+  await page.addInitScript(() => {
+    window.GM = { FIREBASE: { url: 'https://demo.firebaseio.com', key: 'k' } };
+    const f = () => {};
+    window.Phone = { ready: f, version: f, checkUpdate: f, restart: f, vibrate: f, setDark: f, http: (id) => setTimeout(() => GM.netDone(id, 0, '')), listen: f, unlisten: f };
+  });
+  await page.reload();
+  await page.evaluate(() => { GM.debug.begin('classic', 'easy', 'x'); GM.back(); });
+  for (const [w, h] of [[320, 540], [320, 640], [360, 600], [360, 740], [412, 860], [600, 960], [960, 600], [1280, 800]]) {
+    await view(page, w, h);
+    const cut = await page.evaluate(() => { const a = document.getElementById('app'); return a.scrollHeight - a.clientHeight; });
+    await shot('h-' + w + 'x' + h);
+    assert.ok(cut <= 1, `home with duels is cut on ${w}x${h}: ${cut}`);
+  }
+  // without a connection the rest of the game goes on
+  await text('דו־קרב');
+  await page.locator('#name').fill('סבא איציק');
+  await text('להצטרף');
+  await page.getByText('אין חיבור לאינטרנט').waitFor();
+},
 'updates in settings': async ({ page, shot, text }) => {
   await page.addInitScript(() => {
     window.calls = [];

@@ -1,0 +1,136 @@
+{
+  "rules": {
+    "admin": {
+      ".read": "auth != null",
+      ".write": "auth != null && !data.exists() && newData.val() === auth.uid"
+    },
+    "players": {
+      ".read": "auth != null && root.child('players').child(auth.uid).exists()",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && (root.child('admin').val() === auth.uid || (auth.uid === $uid && !root.child('admin').exists() && newData.exists()))",
+        ".validate": "newData.hasChildren(['name', 'key']) && newData.parent().parent().child('names').child(newData.child('key').val()).val() === $uid",
+        "name": {
+          ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 14"
+        },
+        "key": {
+          ".validate": "newData.isString() && newData.val().length <= 14"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "names": {
+      "$key": {
+        ".read": "auth != null",
+        ".write": "auth != null && (root.child('admin').val() === auth.uid || (!data.exists() && newData.val() === auth.uid && (newData.parent().parent().child('requests').child(auth.uid).child('key').val() === $key || newData.parent().parent().child('players').child(auth.uid).child('key').val() === $key)) || (data.val() === auth.uid && !newData.exists() && !newData.parent().parent().child('requests').child(auth.uid).exists() && !root.child('players').child(auth.uid).exists()))",
+        ".validate": "newData.isString()"
+      }
+    },
+    "requests": {
+      ".read": "auth != null && root.child('admin').val() === auth.uid",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && (root.child('admin').val() === auth.uid || (auth.uid === $uid && !root.child('players').child(auth.uid).exists() && ((!data.exists() && newData.exists()) || (data.exists() && !newData.exists() && !newData.parent().parent().child('names').child(data.child('key').val()).exists()))))",
+        ".validate": "newData.hasChildren(['name', 'key', 'at']) && newData.parent().parent().child('names').child(newData.child('key').val()).val() === $uid",
+        "name": {
+          ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 14"
+        },
+        "key": {
+          ".validate": "newData.isString() && newData.val().length <= 14"
+        },
+        "at": {
+          ".validate": "newData.val() === now"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "seen": {
+      ".read": "auth != null && root.child('players').child(auth.uid).exists()",
+      "$uid": {
+        ".write": "auth != null && ((auth.uid === $uid && root.child('players').child(auth.uid).exists()) || (root.child('admin').val() === auth.uid && !newData.exists()))",
+        ".validate": "newData.val() === now"
+      }
+    },
+    "invites": {
+      "$to": {
+        ".read": "auth != null && auth.uid === $to",
+        ".write": "auth != null && root.child('players').child(auth.uid).exists() && (newData.exists() ? (newData.child('from').val() === auth.uid && $to !== auth.uid && root.child('players').child($to).exists() && (!data.exists() || data.child('from').val() === auth.uid || data.child('at').val() < now - 120000)) : ($to === auth.uid || data.child('from').val() === auth.uid || root.child('admin').val() === auth.uid))",
+        ".validate": "newData.hasChildren(['from', 'duel', 'level', 'at'])",
+        "from": {
+          ".validate": "newData.isString()"
+        },
+        "duel": {
+          ".validate": "newData.isString() && newData.val().length <= 60"
+        },
+        "level": {
+          ".validate": "newData.isString() && newData.val().length <= 10"
+        },
+        "at": {
+          ".validate": "newData.val() === now"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "duels": {
+      "$id": {
+        ".read": "auth != null && (data.child('a').val() === auth.uid || data.child('b').val() === auth.uid)",
+        ".write": "auth != null && !data.exists() && root.child('players').child(auth.uid).exists() && newData.child('a').val() === auth.uid && newData.child('b').val() !== auth.uid && root.child('players').child(newData.child('b').val()).exists() && !newData.child('go').exists() && !newData.child('win').exists() && !newData.child('p').exists()",
+        ".validate": "newData.hasChildren(['a', 'b', 'level', 'puzzle', 'at'])",
+        "a": {
+          ".validate": "newData.isString()"
+        },
+        "b": {
+          ".validate": "newData.isString()"
+        },
+        "level": {
+          ".validate": "newData.isString() && newData.val().length <= 10"
+        },
+        "puzzle": {
+          ".validate": "newData.isString() && newData.val().length <= 20000"
+        },
+        "at": {
+          ".validate": "newData.isNumber()"
+        },
+        "go": {
+          ".write": "auth != null && data.parent().child('b').val() === auth.uid && !data.exists() && !data.parent().child('no').exists()",
+          ".validate": "newData.val() === now"
+        },
+        "no": {
+          ".write": "auth != null && (data.parent().child('a').val() === auth.uid || data.parent().child('b').val() === auth.uid) && !data.exists() && !data.parent().child('go').exists()",
+          ".validate": "newData.val() === true"
+        },
+        "win": {
+          ".write": "auth != null && (data.parent().child('a').val() === auth.uid || data.parent().child('b').val() === auth.uid) && !data.exists() && data.parent().child('go').exists()",
+          ".validate": "newData.val() === auth.uid"
+        },
+        "p": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && newData.exists() && (data.parent().parent().child('a').val() === auth.uid || data.parent().parent().child('b').val() === auth.uid)",
+            ".validate": "newData.hasChildren(['n'])",
+            "n": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 99"
+            },
+            "done": {
+              ".validate": "newData.isBoolean()"
+            },
+            "quit": {
+              ".validate": "newData.isBoolean()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}

@@ -21,6 +21,8 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import org.json.JSONObject;
+
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -33,7 +35,8 @@ import java.util.Collections;
 
 /**
  * Shows the game. Every request the page makes is answered here from files on the phone, so the
- * page itself cannot reach the internet; only checkForUpdate() does, and only for RELEASE.
+ * page itself cannot reach the internet. checkForUpdate() does, only for RELEASE, and Net does for
+ * duels, only to Firebase.
  */
 public class MainActivity extends Activity {
     private static final String RELEASE =
@@ -47,6 +50,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private Updates updates;
     private AppUpdate app;
+    private Net net;
     private int packed;
     private volatile int shown;      // version on screen, 0 = packed
     private volatile boolean opened; // the game reported that it is up
@@ -68,6 +72,17 @@ public class MainActivity extends Activity {
             updates = null; // the packed game still works
         }
         app = new AppUpdate(ApkProvider.folder(this), BuildConfig.VERSION_CODE);
+        net = new Net(new Net.Listener() {
+            @Override
+            public void done(int id, int status, String body) {
+                call("GM.netDone(" + id + "," + status + "," + JSONObject.quote(body) + ")");
+            }
+
+            @Override
+            public void event(int id, String event, String data) {
+                call("GM.netEvent(" + id + "," + JSONObject.quote(event) + "," + JSONObject.quote(data) + ")");
+            }
+        }, false);
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -86,6 +101,7 @@ public class MainActivity extends Activity {
 
     private void openGame() {
         main.removeCallbacks(tooSlow);
+        net.closeAll();
         shown = updates == null ? 0 : updates.open();
         opened = false;
         web.loadUrl("https://" + HOST + "/index.html");
@@ -103,6 +119,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         leftAt = SystemClock.elapsedRealtime();
         main.removeCallbacks(tooSlow);
+        net.closeAll(); // the game connects again when it is back on screen
         web.onPause();
         super.onPause();
     }
@@ -121,6 +138,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         main.removeCallbacks(tooSlow);
+        net.closeAll();
         web.destroy();
         super.onDestroy();
     }
@@ -180,8 +198,12 @@ public class MainActivity extends Activity {
     }
 
     private void tell(String result) {
+        call("GM.updateResult('" + result + "')");
+    }
+
+    private void call(String script) {
         main.post(() -> {
-            if (!isDestroyed()) web.evaluateJavascript("GM.updateResult('" + result + "')", null);
+            if (!isDestroyed()) web.evaluateJavascript(script, null);
         });
     }
 
@@ -274,6 +296,23 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void installApp() {
             main.post(MainActivity.this::installApp);
+        }
+
+        /** Answered with GM.netDone. */
+        @JavascriptInterface
+        public void http(int id, String method, String url, String type, String body) {
+            net.request(id, method, url, type, body);
+        }
+
+        /** Answered with GM.netEvent, until "end" or unlisten. */
+        @JavascriptInterface
+        public void listen(int id, String url) {
+            net.listen(id, url);
+        }
+
+        @JavascriptInterface
+        public void unlisten(int id) {
+            net.close(id);
         }
 
         @JavascriptInterface

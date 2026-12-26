@@ -41,6 +41,7 @@
     crown: '<path fill="#ffd257" stroke="#b97a08" stroke-width="1" d="M3 18.5L1.8 7.5l5.4 4.2L12 4l4.8 7.7 5.4-4.2L21 18.5z"/><circle cx="12" cy="14.5" r="1.7" fill="#d6402f" stroke="none"/>',
     prev: '<path d="M9 5l7 7-7 7"/>',
     next: '<path d="M15 5l-7 7 7 7"/>',
+    cross: '<path d="M6 6l12 12M18 6L6 18"/>',
     check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   };
   function icon(name) {
@@ -60,14 +61,14 @@
   function show(name, ...kids) {
     screen = name;
     app.className = 'screen-' + name;
-    fill(app, kids.flat());
+    fill(app, kids.flat().filter((x) => x != null && x !== false && x !== ''));
     app.scrollTop = 0;
     document.documentElement.dataset.theme = S.dark ? 'dark' : 'light';
     if (root.Phone) root.Phone.setDark(S.dark);
   }
   const header = (title, sub, ...side) => el('header', {},
     el('button', { class: 'round', 'aria-label': 'חזרה', onclick: GM_back }, icon('back')),
-    el('div', { class: 'title' }, el('h1', {}, title), sub),
+    el('div', { class: 'title' }, typeof title === 'string' ? el('h1', {}, title) : title, sub),
     el('div', { class: 'side' }, ...side));
 
   function ask(title, text, buttons, cls) {
@@ -94,6 +95,7 @@
         el('button', { class: saved ? 'big' : 'big main', onclick: levels }, 'משחק חדש'),
         el('button', { class: 'big', onclick: () => { month = null; daily(); } }, 'אתגר יומי',
           el('small', {}, store.daily[today()] ? 'של היום כבר נפתר, כל הכבוד!' : dateText(today()))),
+        GM.duel && el('button', { class: 'big', onclick: GM.duel.open }, 'דו־קרב', el('small', { id: 'duelnote' }, GM.duel.homeNote())),
         el('div', { class: 'pair' },
           el('button', { class: 'big low', onclick: stats }, icon('stats'), 'הישגים'),
           el('button', { class: 'big low', onclick: () => { returnTo = 'home'; settings(); } }, icon('gear'), 'הגדרות'))));
@@ -155,7 +157,7 @@
     play();
   }
   function play() {
-    const { id, puzzle } = cur;
+    const { id, puzzle, duel } = cur;
     const signs = { '+': '+', '-': '−', '*': '×', '/': S.divide };
     const board = el('div', { class: 'board', dir: 'ltr' });
     cur.cellEls = puzzle.cells.map((c, i) => {
@@ -183,13 +185,14 @@
       cur.tileEls[t] = el('button', { class: 'tile', 'data-t': t, onclick: () => tapTile(t) }, String(puzzle.bank[t]));
       cur.tray.append(cur.tileEls[t]);
     }
-    cur.note = el('div', { class: 'note', role: 'status' });
-    cur.undo = el('button', { class: 'big tool', onclick: () => { if (cur.game.undo()) { beep('remove'); refresh(); } } }, icon('undo'), 'ביטול');
+    cur.note = el('div', duel ? { class: 'versus' } : { class: 'note', role: 'status' });
+    cur.undo = el('button', { class: 'big tool', onclick: () => { if (cur.game.undo()) { beep('remove'); keep(); refresh(); } } }, icon('undo'), 'ביטול');
     cur.hintText = el('span', {});
     cur.hint = el('button', { class: 'big tool', onclick: tapHint }, icon('bulb'), cur.hintText);
 
+    if (duel) GM.duel.box(cur.note);
     show('play',
-      header(id === 'classic' ? levelName(puzzle.level) : dateText(id), cur.note,
+      duel ? header(cur.note) : header(id === 'classic' ? levelName(puzzle.level) : dateText(id), cur.note,
         el('button', { class: 'round', 'aria-label': 'להתחיל את הלוח מחדש', onclick: askRestart }, icon('restart')),
         el('button', { class: 'round', 'aria-label': 'הגדרות', onclick: () => { stop(); returnTo = 'play'; settings(); } }, icon('gear'))),
       el('div', { class: 'area' }, board), cur.tray,
@@ -270,6 +273,7 @@
   }
   function note() {
     const { game } = cur;
+    if (cur.duel) return GM.duel.versus();
     const parts = [];
     if (S.mistakes === 'limit') parts.push(`טעויות ${game.mistakes}/${GM.MAX_MISTAKES}`);
     if (S.timer) parts.push(clock(game.seconds));
@@ -320,15 +324,22 @@
     refresh();
     if (r.solved) return won();
     keep();
-    const mode = S.mistakes;
+    const mode = cur.game.settings.mistakes;
     const bad = mode === 'instant' || mode === 'limit' ? r.wrong : mode === 'gentle' && r.equations.includes('wrong');
     beep(bad ? 'wrong' : mode !== 'end' && r.equations.includes('right') ? 'right' : 'tap');
     if (r.failed) sayFailed();
   }
-  function keep() { store.save(cur.id, cur.puzzle, cur.game); }
+  function keep() {
+    if (cur.duel) GM.duel.changed();
+    else store.save(cur.id, cur.puzzle, cur.game);
+  }
 
   function won() {
     stop();
+    if (cur.duel) {
+      cur.board.classList.add('done');
+      return GM.duel.solved();
+    }
     const { id, puzzle, game } = cur;
     const before = store.level(puzzle.level).best;
     store.finished(id, puzzle.level, game.seconds, today());
@@ -356,9 +367,21 @@
     document.body.append(box);
     setTimeout(() => box.remove(), 3800);
   }
-  /** The summary after a solved board. */
+  const hintsText = (n) => (n === 0 ? 'בלי רמזים!' : n === 1 ? 'רמז אחד' : String(n));
   function finish(record) {
     const { id, puzzle, game } = cur;
+    const streak = store.streak(new Date());
+    summary('כל הכבוד, סבא איציק!', true, [
+      ['רמה', levelName(puzzle.level)],
+      ['זמן', clock(game.seconds) + (record ? ' שיא חדש!' : '')],
+      ['רמזים', hintsText(game.hintsUsed)],
+      ...(streak > 1 ? [['ימים ברצף', String(streak)]] : [])],
+    [id === 'classic' ? ['עוד לוח ברמה הזאת', () => fresh(puzzle.level)] : ['חזרה ללוח השנה', daily],
+      ['למסך הראשי', home]]);
+  }
+  /** The screen after a solved board: rows are [label, value], buttons are [label, action]. */
+  function summary(title, crown, rows, buttons) {
+    const { puzzle } = cur;
     const board = cur.board.cloneNode(true);
     board.setAttribute('aria-hidden', 'true');
     board.querySelectorAll('button').forEach((b) => { b.tabIndex = -1; });
@@ -367,21 +390,11 @@
       board.style.gridTemplateColumns = `repeat(${puzzle.cols}, ${cell}px)`;
       board.style.gridTemplateRows = `repeat(${puzzle.rows}, ${cell}px)`;
     };
-    const hints = game.hintsUsed;
-    const streak = store.streak(new Date());
-    const row = (a, b) => el('div', { class: 'row' }, el('span', {}, a), el('b', {}, b));
     show('win',
-      el('div', { class: 'trophy' }, el('h1', {}, 'כל הכבוד, סבא איציק!'), icon('crown'), el('div', { class: 'frame' }, board)),
+      el('div', { class: 'trophy' }, el('h1', {}, title), crown && icon('crown'), el('div', { class: 'frame' }, board)),
       el('div', { class: 'result' },
-        el('div', { class: 'rows' },
-          row('רמה', levelName(puzzle.level)),
-          row('זמן', clock(game.seconds) + (record ? ' שיא חדש!' : '')),
-          row('רמזים', hints === 0 ? 'בלי רמזים!' : hints === 1 ? 'רמז אחד' : String(hints)),
-          streak > 1 && row('ימים ברצף', String(streak))),
-        id === 'classic'
-          ? el('button', { class: 'big', onclick: () => fresh(puzzle.level) }, 'עוד לוח ברמה הזאת')
-          : el('button', { class: 'big', onclick: daily }, 'חזרה ללוח השנה'),
-        el('button', { class: 'big plain', onclick: home }, 'למסך הראשי')));
+        el('div', { class: 'rows' }, rows.map(([a, b]) => el('div', { class: 'row' }, el('span', {}, a), el('b', {}, b)))),
+        buttons.map(([label, f], i) => el('button', { class: i ? 'big plain' : 'big', onclick: f }, label))));
     // As large as fits together with everything else on this screen.
     let cell = Math.min(30, 270 / puzzle.cols);
     for (scale(cell); app.scrollHeight > app.clientHeight && cell > 9; scale(cell)) cell -= 1;
@@ -405,6 +418,7 @@
     ticker = setInterval(() => {
       if (document.hidden || !dialog.hidden || cur.game.solved) return;
       cur.game.seconds++;
+      if (cur.duel) return;
       if (S.timer) note();
       if (cur.game.seconds % 10 === 0) keep();
     }, 1000);
@@ -413,9 +427,9 @@
     if (ticker === null) return;
     clearInterval(ticker);
     ticker = null;
-    if (!cur.game.solved) keep();
+    if (!cur.game.solved && !cur.duel) keep();
   }
-  document.addEventListener('visibilitychange', () => { if (document.hidden && ticker !== null && !cur.game.solved) keep(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && ticker !== null && !cur.game.solved && !cur.duel) keep(); });
 
   // ---------- daily ----------
   function daily() {
@@ -535,6 +549,7 @@
       return true;
     }
     if (screen === 'home') return false;
+    if (GM.duel && GM.duel.back()) return true;
     if (screen === 'how') settings();
     else if (screen === 'settings' && returnTo === 'play') play();
     else if (screen === 'play' && cur.id !== 'classic') daily();
@@ -547,6 +562,24 @@
   fit();
   document.documentElement.dataset.big = S.big ? '1' : '0';
   GM.debug = { store, current: () => cur, begin };
+  if (GM.FIREBASE && root.Phone && root.Phone.listen) {
+    GM.startDuels({
+      el, icon, show, header, ask, store, beep, confetti, summary, hintsText, clock, levelName, today, home, stop,
+      screen: () => screen,
+      homeNote: (text) => { const n = document.getElementById('duelnote'); if (n) n.textContent = text; },
+      cover: (card) => { fill(dialog, [card]); dialog.hidden = false; dialog.onback = () => { fill(dialog, [card]); dialog.hidden = false; }; },
+      uncover: closeDialog,
+      /** Makes room at the top of every screen. */
+      room: (px) => { app.style.paddingTop = px ? px + 'px' : ''; fit(); },
+      /** Same rules for both players: mistakes are only marked, and there is one hint. */
+      playDuel(puzzle, state) {
+        const rules = Object.create(S, { mistakes: { value: 'gentle' }, hints: { value: 1 } });
+        cur = { id: 'duel', duel: true, puzzle, game: new GM.Game(puzzle, rules, state) };
+        play();
+        return cur.game;
+      },
+    });
+  }
   home();
   if (root.Phone) root.Phone.ready(); // tells the app that this version works
 })(globalThis);

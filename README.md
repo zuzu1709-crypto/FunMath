@@ -3,7 +3,7 @@
 תשבץ חשבון לאנדרואיד: בלי פרסומות, עובד גם בלי אינטרנט, עם מספרים וכפתורים גדולים.
 
 - `web/` – the whole game: plain HTML, CSS and JavaScript, no dependencies. Open `web/index.html` to play.
-- `android/` – a small app that shows `web/`. The page is cut off from the internet; only the updater goes online, to this repository.
+- `android/` – a small app that shows `web/`. The page is cut off from the internet; only the updater (to this repository) and duels (to Firebase) go online.
 - Difficulty is tuned in one table: `GM.LEVELS` in `web/js/generator.js`.
 
 ## Tests
@@ -11,6 +11,14 @@
     node --test tests/core.test.js
     node tests/browser.js            # needs Playwright
     sh tests/updates.sh              # needs a JDK
+    node tests/duel.js               # needs firebase-tools, see the top of the file
+
+## Duels
+
+Phones meet through a free Firebase project; `web/js/config.js` holds its address (null = no duels).
+Each phone gets its own anonymous identity and picks a name nobody else has. The first phone to join
+is the manager, and any other phone stays outside until the manager approves it on the duel screen.
+`firebase/rules.json` enforces this and is pasted in the Firebase console, under Realtime Database > Rules.
 
 ## Sending an update to the phones
 
