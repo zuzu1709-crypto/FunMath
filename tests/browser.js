@@ -285,7 +285,8 @@ const parts = {
 'home with duels': async ({ page, shot, text }) => {
   await page.addInitScript(() => {
     const f = () => {};
-    window.Phone = { firebase: () => '{"url":"https://demo.firebaseio.com","key":"k"}', ready: f, version: f, checkUpdate: f, restart: f, vibrate: f, setDark: f, http: (id) => setTimeout(() => GM.netDone(id, 0, '')), listen: f, unlisten: f };
+    window.answer = () => [0, ''];
+    window.Phone = { firebase: () => '{"url":"https://demo.firebaseio.com","key":"k"}', ready: f, version: f, checkUpdate: f, restart: f, vibrate: f, setDark: f, http: (id, method, url) => setTimeout(() => GM.netDone(id, ...window.answer(url))), listen: f, unlisten: f };
   });
   await page.reload();
   await page.evaluate(() => { GM.debug.begin('classic', 'easy', 'x'); GM.back(); });
@@ -300,6 +301,13 @@ const parts = {
   await page.locator('#name').fill('סבא איציק');
   await text('להצטרף');
   await page.getByText('אין חיבור לאינטרנט').waitFor();
+  // connected, but refused: by the database rules, or already by the sign-in
+  const token = JSON.stringify({ idToken: 't', refreshToken: 'r', localId: 'u', expiresIn: '3600' });
+  for (const [signIn, db] of [[[400, '{}'], [0, '']], [[200, token], [401, '{}']]]) {
+    await page.evaluate(([a, b]) => { document.getElementById('say').textContent = ''; window.answer = (url) => (url.includes('signUp') ? a : b); }, [signIn, db]);
+    await text('להצטרף');
+    await page.getByText('לא הצלחתי להתחבר למשחק').waitFor();
+  }
 },
 'updates in settings': async ({ page, shot, text }) => {
   await page.addInitScript(() => {

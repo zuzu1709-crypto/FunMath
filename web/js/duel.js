@@ -158,7 +158,7 @@
       const key = GM.nameKey(name);
       const offline = 'אין חיבור לאינטרנט. נסה שוב בעוד רגע';
       const first = await net.get('admin');
-      if (!first.ok) return offline;
+      if (!first.ok) return first.status || first.refused ? 'לא הצלחתי להתחבר למשחק. נסה שוב מאוחר יותר' : offline;
       const uid = D.me.uid;
       // The very first phone becomes the manager; every other one waits for the manager's approval.
       const r = await net.patch(first.data === null

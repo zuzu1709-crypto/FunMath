@@ -23,7 +23,7 @@
   /** me: {uid, refresh}, kept by the caller and saved with save(). */
   GM.Net = class {
     constructor(config, me, save) {
-      Object.assign(this, { config, me, save, idToken: null, until: 0, busy: null, lost: false, watches: new Set() });
+      Object.assign(this, { config, me, save, idToken: null, until: 0, busy: null, lost: false, refused: false, watches: new Set() });
     }
 
     /** The identity of this phone: made once, without any sign-up, and then kept. Null when offline. */
@@ -44,6 +44,7 @@
         me.refresh = me.uid = null; // this identity is gone: start as a new phone
       }
       r = await http('POST', 'https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + config.key, '{"returnSecureToken":true}');
+      this.refused = r.status > 0 && !r.ok; // there is a connection, but Google said no
       return r.ok ? this.keep(r.data.idToken, r.data.refreshToken, r.data.localId, r.data.expiresIn) : null;
     }
     keep(idToken, refresh, uid, seconds) {
@@ -59,7 +60,7 @@
     /** status 0: no connection; 401: the rules said no. */
     async send(method, path, value) {
       const token = await this.token();
-      if (!token) return { status: 0, data: null, ok: false };
+      if (!token) return { status: 0, data: null, ok: false, refused: this.refused };
       const r = await http(method, this.url(path, token), value === undefined ? undefined : JSON.stringify(value));
       // A dead stream may take a minute to notice; the first answer after a failure renews them all.
       if (r.status === 0) this.lost = true;
