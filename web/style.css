@@ -181,8 +181,9 @@ li b { width: 38px; height: 38px; border-radius: 50%; background: var(--main); c
 .trophy h1 { font-size: 30px; color: #ffe08a; }
 .trophy .icon { width: 58px; height: 50px; margin-bottom: -7px; }
 .frame { background: #fff; border: 6px solid #bcd3fb; border-radius: 18px; padding: 12px; display: table; margin: 0 auto; }
-.frame .cell, .frame .cell.locked { background: #e3f4ee; color: #1b1710; }
-.frame .cell.blank.filled { color: #0f7a45; }
+/* always on white, also in dark mode */
+.frame .board .cell, .frame .board .cell.locked { background: #e3f4ee; color: #1b1710; }
+.frame .board .cell.blank.filled { color: #0f7a45; }
 .result { width: 100%; max-width: 440px; display: grid; gap: 10px; }
 .rows { background: rgba(255, 255, 255, .13); border-radius: 16px; overflow: hidden; }
 .rows .row { font-size: 21px; padding: 7px 16px; border-color: rgba(255, 255, 255, .25); }

@@ -219,6 +219,12 @@ const parts = {
   await shot('8-confetti');
   await page.getByText('כל הכבוד, סבא איציק!').waitFor();
   assert.match(await page.locator('.rows').innerText(), /בינוני[^]*בלי רמזים/);
+  // every number on the solved board is easy to read, in dark mode too
+  const contrast = await page.locator('.frame .cell').evaluateAll((all) => {
+    const light = (c) => { const [r, g, b] = c.match(/\d+/g).map((v) => ((v / 255 + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    return Math.min(...all.map((x) => { const s = getComputedStyle(x), [a, b] = [light(s.color), light(s.backgroundColor)].sort((m, n) => n - m); return (a + 0.05) / (b + 0.05); }));
+  });
+  assert.ok(contrast > 4.5, 'contrast ' + contrast);
   await shot('8-win');
   await text('למסך הראשי');
   assert.equal(await page.getByText('להמשיך לשחק').count(), 0);
