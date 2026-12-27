@@ -30,6 +30,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 
@@ -71,6 +73,7 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             updates = null; // the packed game still works
         }
+        keepPrivate();
         app = new AppUpdate(ApkProvider.folder(this), BuildConfig.VERSION_CODE);
         net = new Net(new Net.Listener() {
             @Override
@@ -97,6 +100,22 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Phone(), "Phone");
         setContentView(web);
         openGame();
+    }
+
+    private File privateFile() {
+        return new File(getFilesDir(), "private.json");
+    }
+
+    /**
+     * The address of our Firebase project comes only in the install file handed over in person.
+     * It is kept on the phone, because later versions, which anyone can download, come without it.
+     */
+    private void keepPrivate() {
+        try (InputStream in = getAssets().open("private.json")) {
+            Files.copy(in, privateFile().toPath(), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            // a public version: what was kept before stays
+        }
     }
 
     private void openGame() {
@@ -296,6 +315,16 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void installApp() {
             main.post(MainActivity.this::installApp);
+        }
+
+        /** Where duels take place, as JSON; empty on a phone that never had the private install file. */
+        @JavascriptInterface
+        public String firebase() {
+            try {
+                return new String(Files.readAllBytes(privateFile().toPath()), StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                return "";
+            }
         }
 
         /** Answered with GM.netDone. */

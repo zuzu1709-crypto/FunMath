@@ -257,6 +257,7 @@ const parts = {
     window.Phone = { ready: f(), version: f(7), checkUpdate: f(), restart: f(), vibrate: f(), setDark: f(), appUpdate: () => waiting, installApp: () => { installs++; } };
   });
   await page.reload();
+  assert.equal(await page.getByText('דו־קרב').count(), 0); // no private file on this phone
   await title.waitFor();
   await shot('14-new-app');
   await text('לא עכשיו');
@@ -283,9 +284,8 @@ const parts = {
 },
 'home with duels': async ({ page, shot, text }) => {
   await page.addInitScript(() => {
-    window.GM = { FIREBASE: { url: 'https://demo.firebaseio.com', key: 'k' } };
     const f = () => {};
-    window.Phone = { ready: f, version: f, checkUpdate: f, restart: f, vibrate: f, setDark: f, http: (id) => setTimeout(() => GM.netDone(id, 0, '')), listen: f, unlisten: f };
+    window.Phone = { firebase: () => '{"url":"https://demo.firebaseio.com","key":"k"}', ready: f, version: f, checkUpdate: f, restart: f, vibrate: f, setDark: f, http: (id) => setTimeout(() => GM.netDone(id, 0, '')), listen: f, unlisten: f };
   });
   await page.reload();
   await page.evaluate(() => { GM.debug.begin('classic', 'easy', 'x'); GM.back(); });

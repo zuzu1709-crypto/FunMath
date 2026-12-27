@@ -20,6 +20,8 @@ android {
     }
     // The game itself lives in /web and is packed as is.
     sourceSets.main.assets.srcDirs = ['../../web']
+    // -Pprivate=<folder with private.json> makes the install file that also knows our Firebase project.
+    if (findProperty('private')) sourceSets.main.assets.srcDir findProperty('private')
     if (keystore) {
         signingConfigs {
             release {

@@ -15,7 +15,10 @@
 
 ## Duels
 
-Phones meet through a free Firebase project; `web/js/config.js` holds its address (null = no duels).
+Phones meet through a free Firebase project. Its address and key stay out of this public repository:
+they are in `private.json` (`{"url": "https://...", "key": "..."}`), which the owner keeps, and reach a phone only
+in the private install file, built with `-Pprivate=<its folder>`. The phone keeps them through later updates.
+Without them there is no duel button. Never publish the private install file (`tools/app.js` refuses it).
 Each phone gets its own anonymous identity and picks a name nobody else has. The first phone to join
 is the manager, and any other phone stays outside until the manager approves it on the duel screen.
 `firebase/rules.json` enforces this and is pasted in the Firebase console, under Realtime Database > Rules.

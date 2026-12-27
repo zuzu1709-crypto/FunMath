@@ -62,9 +62,8 @@ async function phone(browser, name) {
     else send(`close ${id}`);
   });
   await page.addInitScript((url) => {
-    window.GM = { FIREBASE: { url, key: 'k' } };
     const f = (r) => () => r;
-    window.Phone = { ready: f(), version: f(7), checkUpdate: f(), restart: f(), vibrate: f(), setDark: f(),
+    window.Phone = { firebase: f(JSON.stringify({ url, key: 'k' })), ready: f(), version: f(7), checkUpdate: f(), restart: f(), vibrate: f(), setDark: f(),
       http: (...a) => { toNet('http', ...a); }, listen: (...a) => { toNet('listen', ...a); }, unlisten: (id) => { toNet('close', id); } };
   }, DB);
   await page.goto('file://' + path.join(root, 'web/index.html'));

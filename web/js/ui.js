@@ -562,7 +562,9 @@
   fit();
   document.documentElement.dataset.big = S.big ? '1' : '0';
   GM.debug = { store, current: () => cur, begin };
-  if (GM.FIREBASE && root.Phone && root.Phone.listen) {
+  // Only phones that got the private install file know the Firebase project; the others have no duel button.
+  try { GM.FIREBASE = JSON.parse(root.Phone.firebase()); } catch (e) { GM.FIREBASE = null; }
+  if (GM.FIREBASE) {
     GM.startDuels({
       el, icon, show, header, ask, store, beep, confetti, summary, hintsText, clock, levelName, today, home, stop,
       screen: () => screen,
