@@ -215,6 +215,23 @@
     d.style.setProperty('--zoom', zoom);
     size();
   }
+  /** Sizes a board in whole screen dots and puts it on a whole dot, so that every line is straight and equally thick. */
+  function setCell(board, { cols, rows }, size) {
+    const dots = root.devicePixelRatio || 1;
+    const unit = (n, round) => round(n / dots * 64) / 64; // browsers count in 1/64 px
+    const cell = unit(Math.floor(size * dots + 0.01), Math.round);
+    board.style.setProperty('--thick', unit(Math.max(1, Math.round(dots)), Math.ceil) + 'px');
+    // the thickness as really drawn, which the browser may have rounded
+    board.style.setProperty('--lap', Math.ceil(parseFloat(getComputedStyle(board.firstChild).borderTopWidth) * 64) / 64 + 'px');
+    board.style.setProperty('--cell', cell + 'px');
+    board.style.gridTemplateColumns = `repeat(${cols}, ${cell}px)`;
+    board.style.gridTemplateRows = `repeat(${rows}, ${cell}px)`;
+    board.style.left = board.style.top = '0px';
+    const box = board.getBoundingClientRect(), off = (n) => Math.round(n * dots) / dots - n + 'px';
+    board.style.left = off(box.left);
+    board.style.top = off(box.top);
+    return cell;
+  }
   /** Squares and tray numbers as large as the screen allows, up to a comfortable maximum. */
   function size() {
     if (screen !== 'play') return;
@@ -236,10 +253,7 @@
     cur.tray.style.gridTemplateColumns = `repeat(${perRow}, ${tile}px)`;
     cur.tray.style.setProperty('--tile', tile + 'px');
     const cell = Math.floor(Math.min(tablet ? 96 : 58, (area.clientWidth - 10) / cols, (area.clientHeight - 6) / rows) * 2) / 2;
-    cur.board.style.setProperty('--cell', cell + 'px');
-    cur.board.style.gridTemplateColumns = `repeat(${cols}, ${cell}px)`;
-    cur.board.style.gridTemplateRows = `repeat(${rows}, ${cell}px)`;
-    cur.cell = cell;
+    cur.cell = setCell(cur.board, cur.puzzle, cell);
   }
 
   function refresh() {
@@ -385,11 +399,7 @@
     const board = cur.board.cloneNode(true);
     board.setAttribute('aria-hidden', 'true');
     board.querySelectorAll('button').forEach((b) => { b.tabIndex = -1; });
-    const scale = (cell) => {
-      board.style.setProperty('--cell', cell + 'px');
-      board.style.gridTemplateColumns = `repeat(${puzzle.cols}, ${cell}px)`;
-      board.style.gridTemplateRows = `repeat(${puzzle.rows}, ${cell}px)`;
-    };
+    const scale = (cell) => setCell(board, puzzle, cell);
     show('win',
       el('div', { class: 'trophy' }, el('h1', {}, title), crown && icon('crown'), el('div', { class: 'frame' }, board)),
       el('div', { class: 'result' },

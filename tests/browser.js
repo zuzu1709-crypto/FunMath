@@ -166,11 +166,13 @@ const parts = {
   // Gentle marking, undo, and taking a number back.
   await text('משחק חדש');
   await page.locator('[data-level="medium"]').tap();
-  await tapWrong(); await tapWrong(); await tapWrong(); await tapWrong();
+  // on some boards it takes more than a few numbers until an exercise is full
+  let placed = 0;
+  while (placed < 4 || (placed < 9 && !await page.locator('.cell.blank.bad').count())) { await tapWrong(); placed++; }
   assert.ok(await page.locator('.cell.blank.bad').count() > 0);
   assert.equal(await page.locator('.sign.bad').count(), 0);
   await shot('4-mistake');
-  for (let k = 0; k < 4; k++) await text('ביטול');
+  for (let k = 0; k < placed; k++) await text('ביטול');
   assert.equal(await G((g) => g.touched), false);
 
   // A double tap places one number only; a near miss still selects the empty square.
@@ -329,6 +331,62 @@ const parts = {
   await shot('13-update-ready');
   await text('לעבור אליה עכשיו');
   assert.ok((await page.evaluate(() => calls)).includes('restart'));
+},
+'straight lines': async ({ page }) => {
+  const check = async ([w, h, d]) => {
+    // a browser that really runs at this density: an emulated one rounds lines differently from a phone
+    const browser = await chromium.launch({ args: [`--force-device-scale-factor=${d}`, `--window-size=${w},${h}`] });
+    const ctx = await browser.newContext({ viewport: null, hasTouch: true, locale: 'he-IL' });
+    const p = await ctx.newPage();
+    for (const level of ['קל', 'מומחה']) {
+      await p.goto(page.url());
+      await p.getByText('משחק חדש').first().tap();
+      await p.locator('button', { hasText: level }).first().tap();
+      const board = p.locator('.board');
+      await board.waitFor();
+      await p.evaluate(() => { document.querySelectorAll('.selected').forEach((x) => x.classList.remove('selected')); });
+      assert.equal(await p.evaluate(() => devicePixelRatio), d);
+      const box = await board.boundingBox();
+      const png = (await p.screenshot()).toString('base64'); // whole: a cut-out may start inside a dot and come out blurred
+      // Along every line of the board, the dark pixels must be in the same place beside each cell.
+      const [lines, crooked] = await p.evaluate(async ([data, ox, oy, d]) => {
+        const i = new Image();
+        i.src = 'data:image/png;base64,' + data;
+        await i.decode();
+        const c = Object.assign(document.createElement('canvas'), { width: i.width, height: i.height }), g = c.getContext('2d');
+        g.drawImage(i, 0, 0);
+        const D = g.getImageData(0, 0, i.width, i.height).data;
+        const dark = (x, y) => { const o = (y * i.width + x) * 4; return D[o] < 110 && D[o + 1] < 110; };
+        const b = document.querySelector('.board'), cell = parseFloat(b.style.getPropertyValue('--cell'));
+        const count = (s) => +s.match(/repeat\((\d+)/)[1], cols = count(b.style.gridTemplateColumns), rows = count(b.style.gridTemplateRows);
+        const crooked = [];
+        let lines = 0;
+        for (const upright of [true, false]) {
+          const [across, along] = upright ? [cols, rows] : [rows, cols], [o1, o2] = upright ? [ox, oy] : [oy, ox];
+          for (let n = 0; n <= across; n++) {
+            const places = new Set(), at = Math.round((o1 + n * cell) * d), near = Math.ceil(2 * d);
+            for (let m = 0; m < along; m++) {
+              const y = Math.round((o2 + (m + 0.12) * cell) * d), found = [];
+              for (let x = at - near; x <= at + near; x++) if (upright ? dark(x, y) : dark(y, x)) found.push(x);
+              if (found.length) places.add(found.join());
+            }
+            if (places.size) lines++;
+            if (places.size > 1) crooked.push([upright ? 'upright' : 'level', n, ...places].join(' '));
+          }
+        }
+        return [lines, crooked];
+      }, [png, box.x, box.y, d]);
+      assert.ok(lines > 10, 'lines found');
+      assert.deepEqual(crooked, [], `crooked lines at ${w}x${h}@${d}, ${level}`);
+    }
+    // the example in the explanation has its lines too
+    await p.goto(page.url());
+    await p.locator('button', { hasText: 'הגדרות' }).tap();
+    await p.locator('button', { hasText: 'איך משחקים' }).tap();
+    assert.ok(await p.locator('.demo .cell').evaluateAll((all) => all.length === 5 && all.every((c) => parseFloat(getComputedStyle(c).borderTopWidth) > 0.5)));
+    await browser.close();
+  };
+  await Promise.all([[360, 740, 2], [375, 667, 2], [393, 852, 3], [412, 915, 2.625], [393, 873, 2.75], [320, 540, 1.5], [800, 1280, 2]].map(check));
 },
 };
 
