@@ -73,5 +73,7 @@
   // On an iPhone, Safari and the home screen icon keep separate data: playing should start from the icon.
   GM.needsInstall = navigator.standalone === false && /[#&]d=/.test(location.hash);
   document.documentElement.dataset.web = '1';
+  // the private link opened in a tab that already shows the game: browsers do not load the page again by themselves
+  root.addEventListener('hashchange', () => { if (/[#&]d=/.test(location.hash)) location.reload(); });
   if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js').catch(() => {});
 })(globalThis);

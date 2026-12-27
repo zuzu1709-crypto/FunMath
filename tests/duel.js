@@ -285,6 +285,9 @@ async function iphonePart(browser, A) {
   const plain = await iphone(browser, false, '');
   await plain.sees('משחק חדש');
   assert.equal(await plain.page.getByText('דו־קרב').count(), 0);
+  // the link pasted into the same tab
+  await plain.page.goto(plain.url + link);
+  await plain.sees('הוספה למסך הבית');
   await plain.ctx.close();
   const safari = await iphone(browser, false, link);
   await safari.sees('הוספה למסך הבית');
