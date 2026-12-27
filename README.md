@@ -4,6 +4,9 @@
 
 - `web/` – the whole game: plain HTML, CSS and JavaScript, no dependencies. Open `web/index.html` to play.
 - `android/` – a small app that shows `web/`. The page is cut off from the internet; only the updater (to this repository) and duels (to Firebase) go online.
+- iPhone: the same `web/` as a page on GitHub Pages (main, root folder), added to the home screen. `web/js/browser.js` does
+  what the Android app does there, `web/sw.js` keeps it working without internet and updates it. Duels open only through the
+  private link: the page's address + `#d=` + base64url of `private.json`. Never publish that link.
 - Difficulty is tuned in one table: `GM.LEVELS` in `web/js/generator.js`.
 
 ## Tests

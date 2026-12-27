@@ -500,7 +500,7 @@
         toggle('big', 'מספרים גדולים'), toggle('dark', 'מסך כהה'), toggle('sound', 'צלילים'),
         toggle('vibrate', 'רטט'), toggle('timer', 'להציג זמן'), toggle('sorted', 'לסדר את המספרים מקטן לגדול')),
       choice('סימן החילוק', 'divide', [['÷', '÷'], [':', ':'], ['/', '/']]),
-      root.Phone ? updates() : []);
+      root.Phone ? updates() : GM.web ? webVersion() : []);
     document.documentElement.dataset.big = S.big ? '1' : '0';
   }
   // ---------- updates ----------
@@ -510,6 +510,11 @@
     const note = el('p', { class: 'update-note', role: 'status' }, updateNote || 'המשחק מתעדכן לבד');
     return el('section', {}, el('h2', {}, 'גרסה ' + root.Phone.version()), note,
       el('button', { class: 'option', onclick: () => { note.textContent = 'בודק...'; root.Phone.checkUpdate(); } }, 'לבדוק אם יש עדכון'));
+  }
+  function webVersion() {
+    const title = el('h2', {}, 'גרסה');
+    fetch('version.txt').then((r) => r.text()).then((v) => { title.textContent = 'גרסה ' + v.trim(); }).catch(() => {});
+    return el('section', {}, title, el('p', { class: 'update-note' }, 'המשחק מתעדכן לבד'));
   }
   GM.updateResult = function (result) {
     if (screen !== 'settings') return;
@@ -526,8 +531,16 @@
     updateNote = '';
   };
 
+  const step = (n, t) => el('li', {}, el('b', {}, n), el('span', {}, t));
+  /** First visit with the private link on an iPhone. */
+  function install() {
+    show('install', el('div', { class: 'talk' }, el('h2', {}, 'עוד רגע מתחילים'), el('p', {}, 'מוסיפים את המשחק למסך הבית, ומשחקים משם:')),
+      el('ol', {},
+        step('1', 'לוחצים על כפתור השיתוף: ריבוע עם חץ למעלה. אם הוא לא מופיע, לוחצים קודם על שלוש הנקודות.'),
+        step('2', 'גוללים ובוחרים "הוספה למסך הבית", ואז "הוספה".'),
+        step('3', 'סוגרים את הדף, ופותחים את המשחק מהסמל החדש.')));
+  }
   function how() {
-    const step = (n, t) => el('li', {}, el('b', {}, n), el('span', {}, t));
     show('how', header('איך משחקים?'),
       el('div', { class: 'demo', dir: 'ltr' }, ['7', '+', '', '=', '12'].map((t) => el('div', { class: 'cell' + (t ? '' : ' blank selected') }, t))),
       el('ol', {},
@@ -562,9 +575,9 @@
   fit();
   document.documentElement.dataset.big = S.big ? '1' : '0';
   GM.debug = { store, current: () => cur, begin };
-  // Only phones that got the private install file know the Firebase project; the others have no duel button.
-  try { GM.FIREBASE = JSON.parse(root.Phone.firebase()); } catch (e) { GM.FIREBASE = null; }
-  if (GM.FIREBASE) {
+  // Only phones that got the private install file or link know the Firebase project; the others have no duel button.
+  try { GM.FIREBASE = JSON.parse(GM.wire.firebase()); } catch (e) { GM.FIREBASE = null; }
+  if (GM.FIREBASE && !GM.needsInstall) {
     GM.startDuels({
       el, icon, show, header, ask, store, beep, confetti, summary, hintsText, clock, levelName, today, home, stop,
       screen: () => screen,
@@ -582,6 +595,6 @@
       },
     });
   }
-  home();
+  if (GM.needsInstall) install(); else home();
   if (root.Phone) root.Phone.ready(); // tells the app that this version works
 })(globalThis);

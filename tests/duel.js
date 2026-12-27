@@ -6,19 +6,23 @@ const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), readline = require('node:readline');
+const http = require('node:http'), https = require('node:https');
 const root = path.resolve(__dirname, '..');
 const out = process.argv[2];
-const DB = 'https://demo.firebaseio.com', PORT = { db: 9310, auth: 9311 };
+const DB = 'https://demo.firebaseio.com', PORT = { db: 9310, auth: 9311, site: 9314, tls: 9315 };
+const WEBDB = 'https://demo.europe-west1.firebasedatabase.app';
 const b64 = (s) => Buffer.from(s, 'utf8').toString('base64'), un = (s) => Buffer.from(s, 'base64').toString('utf8');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const local = (url) => {
   const u = new URL(url);
-  if (u.origin === DB) { u.searchParams.set('ns', 'demo'); return `http://127.0.0.1:${PORT.db}${u.pathname}${u.search}`; }
+  if (u.origin === DB || u.origin === WEBDB) { u.searchParams.set('ns', 'demo'); return `http://127.0.0.1:${PORT.db}${u.pathname}${u.search}`; }
   return `http://127.0.0.1:${PORT.auth}/${u.host}${u.pathname}${u.search}`;
 };
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'duel-'));
 const kids = [];
+// the browser must reach only the local Firebase, never the real one
+const noProxy = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/_proxy$/i.test(k)));
 function stop() { for (const k of kids) { try { process.kill(-k.pid, 'SIGTERM'); } catch (e) { /* gone */ } } fs.rmSync(tmp, { recursive: true, force: true }); }
 
 async function firebase() {
@@ -67,12 +71,18 @@ async function phone(browser, name) {
       http: (...a) => { toNet('http', ...a); }, listen: (...a) => { toNet('listen', ...a); }, unlisten: (id) => { toNet('close', id); } };
   }, DB);
   await page.goto('file://' + path.join(root, 'web/index.html'));
+  p.off = async () => { p.online = false; send('all 0'); };
+  return hands(p);
+}
+
+/** What a player does and sees, the same on every kind of phone. */
+function hands(p) {
+  const { page } = p;
   // an open dialog is in front of everything else
   p.tap = async (t) => ((await page.locator('#dialog').isVisible()) ? page.locator('#dialog') : page).getByRole('button', { name: t }).first().tap({ timeout: 8000 });
   p.sees = (t) => page.getByText(t).first().waitFor({ timeout: 8000 });
   p.shot = (n) => out && page.screenshot({ path: path.join(out, n + '.png') });
   p.join = async (as) => { await p.tap('דו־קרב'); await page.locator('#name').fill(as); await p.tap('להצטרף'); };
-  p.off = async () => { p.online = false; send('all 0'); };
   p.me = () => page.evaluate(() => ({ ...GM.debug.store.duels.me }));
   p.duels = () => page.evaluate(() => { const { won, lost, current } = GM.debug.store.duels; return { won, lost, current: !!current }; });
   // places k right numbers by tapping
@@ -86,6 +96,32 @@ async function phone(browser, name) {
   };
   p.left = () => page.evaluate(() => { const g = GM.debug.current().game; return g.blanks.length - Object.keys(g.slot).length; });
   return p;
+}
+
+/** The game as a web page on an iPhone: a real site, the browser's own requests, and Google's addresses led to the local Firebase. */
+let site = path.join(root, 'web');
+async function servers() {
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=local', '-keyout', path.join(tmp, 'k.pem'), '-out', path.join(tmp, 'c.pem')], { stdio: 'ignore' });
+  const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', txt: 'text/plain' };
+  http.createServer((q, r) => {
+    const f = path.join(site, new URL(q.url, 'http://x').pathname.replace('/FunMath/web/', '') || 'index.html');
+    if (!f.startsWith(site) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
+    r.writeHead(200, { 'Content-Type': types[f.split('.').pop()] }); r.end(fs.readFileSync(f));
+  }).listen(PORT.site);
+  https.createServer({ key: fs.readFileSync(path.join(tmp, 'k.pem')), cert: fs.readFileSync(path.join(tmp, 'c.pem')) }, (q, r) => {
+    const to = http.request(local('https://' + q.headers.host + q.url), { method: q.method, headers: { ...q.headers, host: '127.0.0.1' } }, (a) => { r.writeHead(a.statusCode, a.headers); a.pipe(r); });
+    to.on('error', () => r.destroy()); r.on('close', () => to.destroy()); q.pipe(to);
+  }).listen(PORT.tls);
+}
+async function iphone(browser, standalone, link) {
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: 'he-IL', ignoreHTTPSErrors: true });
+  const page = await ctx.newPage();
+  const p = { name: 'iphone', page, ctx, errors: [] };
+  page.on('pageerror', (e) => p.errors.push(String(e.stack)));
+  await page.addInitScript((s) => { Object.defineProperty(navigator, 'standalone', { value: s }); }, standalone);
+  p.url = `http://localhost:${PORT.site}/FunMath/web/` + link;
+  await page.goto(p.url);
+  return hands(p);
 }
 
 const waitStart = async (...ps) => { for (const p of ps) { await p.page.locator('.versus .bar').first().waitFor({ timeout: 8000 }); await p.page.locator('#dialog').waitFor({ state: 'hidden', timeout: 8000 }); } };
@@ -240,6 +276,82 @@ async function duelPart(browser) {
   await A.sees('עדיין אין שחקנים');
   await C.page.locator('#name').waitFor({ timeout: 20000 });
   for (const p of [A, B, C]) assert.deepEqual(p.errors, [], p.name);
+  return A;
+}
+
+async function iphonePart(browser, A) {
+  const link = '#d=' + Buffer.from(JSON.stringify({ url: WEBDB, key: 'k' })).toString('base64url');
+  // without the link there is a game but no duel; with it, Safari first explains how to install
+  const plain = await iphone(browser, false, '');
+  await plain.sees('משחק חדש');
+  assert.equal(await plain.page.getByText('דו־קרב').count(), 0);
+  await plain.ctx.close();
+  const safari = await iphone(browser, false, link);
+  await safari.sees('הוספה למסך הבית');
+  await safari.shot('i1-install');
+  assert.ok(safari.page.url().endsWith(link), 'the icon must keep the link');
+  await safari.ctx.close();
+
+  const I = await iphone(browser, true, link);
+  await I.join('סבא איציק ב');
+  await I.sees('הבקשה נשלחה');
+  await A.sees('סבא איציק ב מבקש להצטרף');
+  await A.tap('לאשר');
+  await A.page.locator('#dialog').getByText('לאשר', { exact: true }).tap();
+  await I.sees('נגד מי לשחק?');
+  await I.shot('i2-list');
+  await I.tap('רועי'); await I.tap('קל');
+  await A.sees('סבא איציק ב מזמין אותך');
+  await A.page.locator('.strip').getByText('לשחק', { exact: true }).tap();
+  await waitStart(A, I);
+  await A.play(1);
+  await I.page.locator('.bar.opp', { hasText: '1 / ' }).waitFor();
+  await I.play(1);
+  // the connection drops and returns
+  await I.ctx.setOffline(true);
+  await I.play(1);
+  await I.sees('אין חיבור, ממשיכים לשחק');
+  await I.ctx.setOffline(false);
+  await A.page.locator('.bar.opp', { hasText: '2 / ' }).waitFor({ timeout: 15000 });
+  await I.shot('i3-play');
+  await I.play(40);
+  await I.sees('ניצחת!');
+  await A.sees('סיים ראשון!');
+
+  // opens without internet and without the link, with everything kept
+  await I.page.waitForFunction(async () => (await (await caches.open('game')).keys()).length > 8);
+  await I.ctx.setOffline(true);
+  await I.page.goto(I.url.replace(link, ''));
+  await I.sees('משחק חדש');
+  assert.equal((await I.duels()).won, 1);
+  await I.tap('משחק חדש'); await I.tap('קל');
+  await I.page.locator('.board').waitFor();
+  await I.ctx.setOffline(false);
+  await I.page.reload();
+  await I.tap('דו־קרב');
+  await I.sees('השם שלך: סבא איציק ב');
+
+  // a new version is taken whole: shown on the next opening; a version with a missing file never is
+  const next = path.join(tmp, 'site');
+  fs.cpSync(path.join(root, 'web'), next, { recursive: true });
+  const css = fs.readFileSync(path.join(next, 'style.css'));
+  fs.writeFileSync(path.join(next, 'version.txt'), '900\n');
+  fs.rmSync(path.join(next, 'style.css'));
+  site = next;
+  const saved = () => I.page.evaluate(async () => (await (await (await caches.open('game')).match(new URL('version.txt', location.href).href)).text()).trim());
+  const before = await saved();
+  await I.page.reload(); await sleep(5500);
+  assert.equal(await saved(), before);
+  fs.writeFileSync(path.join(next, 'style.css'), css);
+  await I.page.reload(); await sleep(5500);
+  assert.equal(await saved(), '900');
+  await I.page.reload();
+  await I.tap('הגדרות');
+  await I.sees('גרסה 900');
+  // on its side a phone asks to be turned
+  await I.page.setViewportSize({ width: 667, height: 375 });
+  await I.sees('צריך לסובב את הטלפון');
+  assert.deepEqual(I.errors, []);
 }
 
 async function fits(page) {
@@ -303,6 +415,6 @@ async function strangers(A, B, C) {
 
 (async () => {
   execFileSync('javac', ['-d', tmp, path.join(root, 'android/app/src/main/java/app/saba/crossmath/Net.java'), path.join(__dirname, 'NetTest.java')], { stdio: ['ignore', 'ignore', 'pipe'] });
-  const [browser] = await Promise.all([chromium.launch(), firebase()]);
-  try { await duelPart(browser); console.log('ok: duels'); } catch (e) { if (out) { let i = 0; for (const c of browser.contexts()) await c.pages()[0].screenshot({ path: path.join(out, 'fail' + i++ + '.png') }); } throw e; } finally { await browser.close(); }
+  const [browser] = await Promise.all([chromium.launch({ env: noProxy, args: ['--no-proxy-server', `--host-resolver-rules=MAP *.firebasedatabase.app:443 127.0.0.1:${PORT.tls}, MAP *.googleapis.com:443 127.0.0.1:${PORT.tls}`] }), firebase(), servers()]);
+  try { const A = await duelPart(browser); console.log('ok: duels'); await iphonePart(browser, A); console.log('ok: iphone'); } catch (e) { if (out) { let i = 0; for (const c of browser.contexts()) await c.pages()[0].screenshot({ path: path.join(out, 'fail' + i++ + '.png') }); } throw e; } finally { await browser.close(); }
 })().then(() => { stop(); process.exit(0); }, (e) => { console.error('FAILED', e); stop(); process.exit(1); });

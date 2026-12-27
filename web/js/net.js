@@ -1,4 +1,4 @@
-/* Firebase over plain requests that the app makes for us (Phone.http, Phone.listen). No screens here. */
+/* Firebase over plain requests that the app or browser.js makes for us (GM.wire). No screens here. */
 (function (root) {
   'use strict';
   const GM = (root.GM = root.GM || {});
@@ -17,7 +17,7 @@
   const http = (method, url, body, type) => new Promise((done) => {
     const id = ++next;
     waiting[id] = done;
-    root.Phone.http(id, method, url, type || 'application/json', body === undefined ? '' : body);
+    GM.wire.http(id, method, url, type || 'application/json', body === undefined ? '' : body);
   });
 
   /** me: {uid, refresh}, kept by the caller and saved with save(). */
@@ -86,7 +86,7 @@
     shut(w) {
       if (!w.id) return;
       delete streams[w.id];
-      root.Phone.unlisten(w.id);
+      GM.wire.unlisten(w.id);
       w.id = 0;
     }
     async open(w) {
@@ -109,7 +109,7 @@
           if (!w.closed) this.again(w);
         }
       };
-      root.Phone.listen(id, this.url(w.path, token));
+      GM.wire.listen(id, this.url(w.path, token));
     }
     again(w) {
       clearTimeout(w.timer);
