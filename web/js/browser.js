@@ -2,7 +2,11 @@
 (function (root) {
   'use strict';
   const GM = (root.GM = root.GM || {});
-  if (root.Phone) { GM.wire = root.Phone; return; }
+  if (root.Phone) {
+    const P = (GM.wire = root.Phone);
+    GM.updater = { start: (f) => f(), version: () => P.version(), check: () => P.checkUpdate(), restart: () => P.restart() };
+    return;
+  }
   if (!/^http/.test(location.protocol)) return;
 
   const KEY = 'saba-firebase';
@@ -69,11 +73,27 @@
   }
 
   GM.wire = { http, listen, unlisten: quiet, firebase };
-  GM.web = true;
   // On an iPhone, Safari and the home screen icon keep separate data: playing should start from the icon.
   GM.needsInstall = navigator.standalone === false && /[#&]d=/.test(location.hash);
   document.documentElement.dataset.web = '1';
   // the private link opened in a tab that already shows the game: browsers do not load the page again by themselves
   root.addEventListener('hashchange', () => { if (/[#&]d=/.test(location.hash)) location.reload(); });
+  let current = 0; // the version this page was loaded as
+  GM.updater = {
+    start: (f) => { fetch('version.txt').then((r) => r.text()).then((v) => { current = +v; f(); }).catch(() => {}); },
+    version: () => current,
+    /** sw.js downloads; the answer is the version that the next loading of the page will show. */
+    check() {
+      const sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+      if (!sw) { setTimeout(() => GM.updateResult('none')); return; }
+      const c = new MessageChannel();
+      let timer = 0;
+      const answer = (r) => { clearTimeout(timer); c.port1.close(); GM.updateResult(r); };
+      timer = setTimeout(() => answer('failed'), 30000);
+      c.port1.onmessage = (e) => answer(e.data.saved > current ? 'ready' : e.data.ok ? 'none' : 'failed');
+      sw.postMessage('check', [c.port2]);
+    },
+    restart: () => location.reload(),
+  };
   if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js').catch(() => {});
 })(globalThis);

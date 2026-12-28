@@ -89,7 +89,7 @@
     show('home',
       el('div', { class: 'hello' }, el('div', { class: 'logo', dir: 'ltr', 'aria-hidden': 'true' },
         ...['7', '+', '5', '=', '12'].map((t) => el('span', {}, t))),
-        el('h1', {}, hello + ',', el('br', {}), 'סבא איציק!'), updated ? el('p', { class: 'updated', role: 'status' }, 'המשחק עודכן לגרסה ' + root.Phone.version()) : el('p', {}, 'המשחק של סבא')),
+        el('h1', {}, hello + ',', el('br', {}), 'סבא איציק!'), updated ? el('p', { class: 'updated', role: 'status' }, 'המשחק עודכן לגרסה ' + GM.updater.version()) : el('p', {}, 'המשחק של סבא')),
       el('nav', {},
         saved && el('button', { class: 'big main', onclick: () => open(store.last) }, 'להמשיך לשחק',
           el('small', {}, store.last === 'classic' ? 'רמה: ' + levelName(saved.puzzle.level) : 'אתגר יומי, ' + dateText(store.last))),
@@ -115,7 +115,7 @@
     ask('יש עדכון חדש', 'לוחצים "עדכן", ואז מאשרים במסך שייפתח. המשחקים שלך נשמרים.', [
       ['עדכן', () => P.installApp(), true], ['לא עכשיו', () => {}]]);
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { renew(); offerApp(); check(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { failedOver = false; renew(); offerApp(); check(); } });
 
   function levels() {
     const notes = { easy: 'חיבור וחיסור, צעד אחרי צעד', medium: 'גם כפל וחילוק, עם קצת מחשבה', hard: 'לוח גדול, צריך להשוות אפשרויות', expert: 'הרבה משבצות ריקות והרבה מחשבה', master: 'לימים שבא לך אתגר אמיתי' };
@@ -513,7 +513,7 @@
         toggle('big', 'מספרים גדולים'), toggle('dark', 'מסך כהה'), toggle('sound', 'צלילים'),
         toggle('vibrate', 'רטט'), toggle('timer', 'להציג זמן'), toggle('sorted', 'לסדר את המספרים מקטן לגדול')),
       choice('סימן החילוק', 'divide', [['÷', '÷'], [':', ':'], ['/', '/']]),
-      root.Phone ? updates() : GM.web ? webVersion() : []);
+      GM.updater ? updates() : []);
     document.documentElement.dataset.big = S.big ? '1' : '0';
   }
   // ---------- updates ----------
@@ -521,16 +521,17 @@
   // home screen only, and says so; in the settings one can also ask by hand.
   const MARK = 'saba-updating';
   let updateNote = '', byHand = false, checking = false, tries = 0, waiting = false;
+  let failedOver = false; // the change did not bring another version: not again before the next opening
   function check(hand) {
-    if (!root.Phone) return;
+    if (!GM.updater) return;
     if (hand) byHand = true;
     tries = hand ? 1 : 4;
     if (checking) return;
     checking = true;
-    root.Phone.checkUpdate();
+    GM.updater.check();
   }
   function renew() {
-    if (!waiting || screen !== 'home' || !dialog.hidden || document.hidden || document.querySelector('.strip')) return;
+    if (!waiting || failedOver || screen !== 'home' || !dialog.hidden || document.hidden || document.querySelector('.strip')) return;
     waiting = false;
     const card = el('div', { class: 'card', role: 'status' }, el('h2', {}, 'מעדכן את המשחק...'),
       el('p', {}, 'זה לוקח רק רגע. הלוחות וההישגים שלך נשמרים.'), el('div', { class: 'progress' }, el('i')));
@@ -544,22 +545,17 @@
     }, 2500); // long enough to read
   }
   function changeOver() {
-    localStorage.setItem(MARK, root.Phone.version());
-    root.Phone.restart();
+    localStorage.setItem(MARK, GM.updater.version());
+    GM.updater.restart();
   }
   function updates() {
     const note = el('p', { class: 'update-note', role: 'status' }, updateNote || 'המשחק מתעדכן לבד');
-    return el('section', {}, el('h2', {}, 'גרסה ' + root.Phone.version()), note,
+    return el('section', {}, el('h2', {}, 'גרסה ' + GM.updater.version()), note,
       el('button', { class: 'option', onclick: () => { note.textContent = 'בודק...'; check(true); } }, 'לבדוק אם יש עדכון'));
-  }
-  function webVersion() {
-    const title = el('h2', {}, 'גרסה');
-    fetch('version.txt').then((r) => r.text()).then((v) => { title.textContent = 'גרסה ' + v.trim(); }).catch(() => {});
-    return el('section', {}, title, el('p', { class: 'update-note' }, 'המשחק מתעדכן לבד'));
   }
   GM.updateResult = function (result) {
     // also the answer when the app is already busy checking by itself
-    if (result === 'failed' && tries-- > 0) { setTimeout(() => root.Phone.checkUpdate(), byHand ? 1500 : 3000); return; }
+    if (result === 'failed' && tries-- > 0) { setTimeout(() => GM.updater.check(), byHand ? 1500 : 3000); return; }
     checking = false;
     const hand = byHand;
     byHand = false;
@@ -645,12 +641,22 @@
       },
     });
   }
-  if (root.Phone) {
-    const from = localStorage.getItem(MARK);
-    localStorage.removeItem(MARK);
-    updated = from !== null && +from !== +root.Phone.version();
+  if (GM.needsInstall) install();
+  else {
+    if (!GM.updater) home();
+    else {
+      let drawn = false;
+      GM.updater.start(() => {
+        const from = localStorage.getItem(MARK), now = GM.updater.version();
+        localStorage.removeItem(MARK);
+        updated = from !== null && +from !== +now;
+        failedOver = from !== null && !updated;
+        if (!drawn || (updated && screen === 'home' && dialog.hidden)) home();
+        drawn = true;
+        setTimeout(check);
+      });
+      if (!drawn) { drawn = true; home(); } // a web page learns its version a moment later
+    }
   }
-  if (GM.needsInstall) install(); else home();
   if (root.Phone) root.Phone.ready(); // tells the app that this version works
-  check();
 })(globalThis);

@@ -334,23 +334,48 @@ async function iphonePart(browser, A) {
   await I.tap('דו־קרב');
   await I.sees('השם שלך: סבא איציק ב');
 
-  // a new version is taken whole: shown on the next opening; a version with a missing file never is
+  // a new version is taken whole, on coming back to the game; one with a missing file never is
   const next = path.join(tmp, 'site');
   fs.cpSync(path.join(root, 'web'), next, { recursive: true });
   const css = fs.readFileSync(path.join(next, 'style.css'));
-  fs.writeFileSync(path.join(next, 'version.txt'), '900\n');
+  const version = (n) => fs.writeFileSync(path.join(next, 'version.txt'), n + '\n');
+  version(900);
   fs.rmSync(path.join(next, 'style.css'));
   site = next;
-  const saved = () => I.page.evaluate(async () => (await (await (await caches.open('game')).match(new URL('version.txt', location.href).href)).text()).trim());
+  const saved = () => I.page.evaluate(async () => +(await (await (await caches.open('game')).match(new URL('version.txt', location.href).href)).text()));
+  const comeBack = () => I.page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  const card = I.page.getByText('מעדכן את המשחק...');
+  let loads = 0;
+  I.page.on('load', () => loads++);
   const before = await saved();
-  await I.page.reload(); await sleep(5500);
+  await I.page.evaluate(() => { while (GM.back()); });
+  await comeBack();
+  await sleep(1500);
   assert.equal(await saved(), before);
+  assert.equal(await card.count(), 0);
   fs.writeFileSync(path.join(next, 'style.css'), css);
-  await I.page.reload(); await sleep(5500);
-  assert.equal(await saved(), '900');
-  await I.page.reload();
+  await comeBack();
+  await card.waitFor({ timeout: 15000 });
+  await I.shot('i4-updating');
+  await I.sees('המשחק עודכן לגרסה 900');
+  await sleep(6000); // it settles: no loading in circles
+  assert.equal(loads, 1);
+  assert.equal(await card.count(), 0);
+  assert.equal((await I.duels()).won, 1);
+  // not over a board; found by the page's own loading too
+  version(901);
+  await I.tap('להמשיך לשחק');
+  await comeBack();
+  await sleep(1500);
+  assert.equal(await saved(), 901);
+  assert.equal(await card.count(), 0);
+  await I.page.evaluate(() => { while (GM.back()); });
+  await I.sees('המשחק עודכן לגרסה 901');
+  // by hand
   await I.tap('הגדרות');
-  await I.sees('גרסה 900');
+  await I.sees('גרסה 901');
+  await I.tap('לבדוק אם יש עדכון');
+  await I.sees('זו הגרסה הכי חדשה');
   // on its side a phone asks to be turned
   await I.page.setViewportSize({ width: 667, height: 375 });
   await I.sees('צריך לסובב את הטלפון');
