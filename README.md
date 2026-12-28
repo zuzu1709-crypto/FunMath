@@ -28,6 +28,8 @@ is the manager, and any other phone stays outside until the manager approves it 
 
 ## Sending an update to the phones
 
+The game looks for a new version whenever it comes on screen and changes over on the home screen, with a clear message.
+
 1. Change `web/`, raise the number in `web/version.txt`, and run `node tools/bundle.js`.
 2. Run the tests and merge to `main`. That is all: phones fetch `release/game.bundle` from `main`
    in the background and show it the next time the game is opened.

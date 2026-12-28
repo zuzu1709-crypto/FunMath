@@ -282,6 +282,7 @@ const parts = {
   assert.equal(await installs(), 1);
   // asking in the settings always answers
   await text('הגדרות');
+  await text('לבדוק אם יש עדכון');
   await page.evaluate(() => GM.updateResult('app'));
   await title.waitFor();
   assert.equal(await back(), true);
@@ -324,19 +325,80 @@ const parts = {
     window.Phone = { ready: f('ready'), version: f('version', 7), checkUpdate: f('checkUpdate'), restart: f('restart'), vibrate: f('vibrate'), setDark: f('setDark') };
   });
   await page.reload();
-  assert.equal((await page.evaluate(() => calls)).pop(), 'ready');
+  assert.ok((await page.evaluate(() => calls)).includes('ready'));
   await text('הגדרות');
   await page.getByText('גרסה 7').scrollIntoViewIfNeeded();
   await text('לבדוק אם יש עדכון');
   await page.evaluate(() => GM.updateResult('none'));
   await page.getByText('זו הגרסה הכי חדשה').waitFor();
   await shot('12-updates');
-  await page.evaluate(() => GM.updateResult('failed'));
+  await text('לבדוק אם יש עדכון');
+  await page.evaluate(() => { GM.updateResult('failed'); GM.updateResult('failed'); });
   await page.getByText('לא הצלחתי לבדוק').waitFor();
+  await text('לבדוק אם יש עדכון');
   await page.evaluate(() => GM.updateResult('ready'));
   await shot('13-update-ready');
   await text('לעבור אליה עכשיו');
   assert.ok((await page.evaluate(() => calls)).includes('restart'));
+},
+'updates by themselves': async ({ page, shot, text, back }) => {
+  // the app answers with window.answers in turn; changing over loads the page again as the next version
+  await page.addInitScript(() => {
+    const f = (r) => () => r;
+    window.checks = 0; window.answers = ['none'];
+    window.Phone = { ready: f(), version: () => +(localStorage.getItem('v') || 9), vibrate: f(), setDark: f(), appUpdate: f(0),
+      checkUpdate: () => { checks++; const a = answers.length > 1 ? answers.shift() : answers[0]; setTimeout(() => GM.updateResult(a), 50); },
+      restart: () => { if (!window.broken) localStorage.setItem('v', Phone.version() + 1); location.reload(); } };
+  });
+  const card = page.getByText('מעדכן את המשחק...'), done = (n) => page.getByText('המשחק עודכן לגרסה ' + n);
+  const comeBack = (answers) => page.evaluate((a) => { window.answers = a; document.dispatchEvent(new Event('visibilitychange')); }, answers);
+  await page.reload();
+  // one check for each opening, and nothing to see when there is nothing new
+  await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(() => checks), 1);
+  assert.equal(await card.count(), 0);
+  // never over a board; it waits for the home screen, and the board is kept
+  await page.evaluate(() => GM.debug.begin('classic', 'easy', 'x'));
+  await page.locator('.tile').first().tap();
+  await comeBack(['ready']);
+  await page.waitForTimeout(400);
+  assert.equal(await card.count(), 0);
+  await back();
+  await card.waitFor();
+  await page.waitForTimeout(900);
+  await shot('15-updating');
+  assert.equal(await back(), true); // cannot be closed halfway
+  assert.equal(await card.count(), 1);
+  await done(10).waitFor();
+  await shot('16-updated');
+  await page.locator('button', { hasText: 'להמשיך לשחק' }).tap();
+  assert.equal(await page.evaluate(() => Object.keys(GM.debug.current().game.slot).length), 1);
+  await back();
+  assert.equal(await done(10).count(), 0); // said once
+  // the app may be busy with its own check at first
+  await comeBack(['failed', 'ready']);
+  await done(11).waitFor();
+  // a version that does not open is not announced
+  await page.evaluate(() => { window.broken = true; });
+  await comeBack(['ready']);
+  await card.waitFor();
+  await page.waitForFunction(() => !window.broken && document.querySelector('#app.screen-home'));
+  assert.equal(await page.getByText('המשחק עודכן').count(), 0);
+  // silent in the settings unless asked there
+  await text('הגדרות');
+  await comeBack(['ready']);
+  await page.waitForTimeout(400);
+  assert.equal(await page.getByText('יש גרסה חדשה').count(), 0);
+  await back();
+  await done(12).waitFor();
+  // left in the middle: it waits until the player is back
+  await comeBack(['ready']);
+  await card.waitFor();
+  await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); });
+  await page.waitForTimeout(3000);
+  assert.equal(await page.evaluate(() => Phone.version()), 12);
+  await page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); });
+  await done(13).waitFor();
 },
 'straight lines': async ({ page }) => {
   const check = async ([w, h, d]) => {

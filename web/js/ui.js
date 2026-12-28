@@ -80,6 +80,7 @@
   function closeDialog() { dialog.hidden = true; fill(dialog, []); dialog.onback = null; }
 
   // ---------- home ----------
+  let updated = false; // just changed over to a new version
   function home() {
     stop();
     const h = new Date().getHours();
@@ -88,7 +89,7 @@
     show('home',
       el('div', { class: 'hello' }, el('div', { class: 'logo', dir: 'ltr', 'aria-hidden': 'true' },
         ...['7', '+', '5', '=', '12'].map((t) => el('span', {}, t))),
-        el('h1', {}, hello + ',', el('br', {}), 'סבא איציק!'), el('p', {}, 'המשחק של סבא')),
+        el('h1', {}, hello + ',', el('br', {}), 'סבא איציק!'), updated ? el('p', { class: 'updated', role: 'status' }, 'המשחק עודכן לגרסה ' + root.Phone.version()) : el('p', {}, 'המשחק של סבא')),
       el('nav', {},
         saved && el('button', { class: 'big main', onclick: () => open(store.last) }, 'להמשיך לשחק',
           el('small', {}, store.last === 'classic' ? 'רמה: ' + levelName(saved.puzzle.level) : 'אתגר יומי, ' + dateText(store.last))),
@@ -99,6 +100,8 @@
         el('div', { class: 'pair' },
           el('button', { class: 'big low', onclick: stats }, icon('stats'), 'הישגים'),
           el('button', { class: 'big low', onclick: () => { returnTo = 'home'; settings(); } }, icon('gear'), 'הגדרות'))));
+    updated = false;
+    renew();
     offerApp();
   }
 
@@ -112,7 +115,7 @@
     ask('יש עדכון חדש', 'לוחצים "עדכן", ואז מאשרים במסך שייפתח. המשחקים שלך נשמרים.', [
       ['עדכן', () => P.installApp(), true], ['לא עכשיו', () => {}]]);
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) offerApp(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { renew(); offerApp(); check(); } });
 
   function levels() {
     const notes = { easy: 'חיבור וחיסור, צעד אחרי צעד', medium: 'גם כפל וחילוק, עם קצת מחשבה', hard: 'לוח גדול, צריך להשוות אפשרויות', expert: 'הרבה משבצות ריקות והרבה מחשבה', master: 'לימים שבא לך אתגר אמיתי' };
@@ -514,12 +517,40 @@
     document.documentElement.dataset.big = S.big ? '1' : '0';
   }
   // ---------- updates ----------
-  // They arrive on their own in the background; this is only for whoever wants to check now.
-  let updateNote = '';
+  // Looked for whenever the game comes on screen, and downloaded in the background. The game changes over on the
+  // home screen only, and says so; in the settings one can also ask by hand.
+  const MARK = 'saba-updating';
+  let updateNote = '', byHand = false, checking = false, tries = 0, waiting = false;
+  function check(hand) {
+    if (!root.Phone) return;
+    if (hand) byHand = true;
+    tries = hand ? 1 : 4;
+    if (checking) return;
+    checking = true;
+    root.Phone.checkUpdate();
+  }
+  function renew() {
+    if (!waiting || screen !== 'home' || !dialog.hidden || document.hidden || document.querySelector('.strip')) return;
+    waiting = false;
+    const card = el('div', { class: 'card', role: 'status' }, el('h2', {}, 'מעדכן את המשחק...'),
+      el('p', {}, 'זה לוקח רק רגע. הלוחות וההישגים שלך נשמרים.'), el('div', { class: 'progress' }, el('i')));
+    fill(dialog, [card]);
+    dialog.hidden = false;
+    dialog.onback = () => { fill(dialog, [card]); dialog.hidden = false; };
+    setTimeout(() => {
+      closeDialog();
+      if (document.hidden) { waiting = true; return; } // the player left: a version must open on screen to prove itself
+      changeOver();
+    }, 2500); // long enough to read
+  }
+  function changeOver() {
+    localStorage.setItem(MARK, root.Phone.version());
+    root.Phone.restart();
+  }
   function updates() {
     const note = el('p', { class: 'update-note', role: 'status' }, updateNote || 'המשחק מתעדכן לבד');
     return el('section', {}, el('h2', {}, 'גרסה ' + root.Phone.version()), note,
-      el('button', { class: 'option', onclick: () => { note.textContent = 'בודק...'; root.Phone.checkUpdate(); } }, 'לבדוק אם יש עדכון'));
+      el('button', { class: 'option', onclick: () => { note.textContent = 'בודק...'; check(true); } }, 'לבדוק אם יש עדכון'));
   }
   function webVersion() {
     const title = el('h2', {}, 'גרסה');
@@ -527,7 +558,16 @@
     return el('section', {}, title, el('p', { class: 'update-note' }, 'המשחק מתעדכן לבד'));
   }
   GM.updateResult = function (result) {
-    if (screen !== 'settings') return;
+    // also the answer when the app is already busy checking by itself
+    if (result === 'failed' && tries-- > 0) { setTimeout(() => root.Phone.checkUpdate(), byHand ? 1500 : 3000); return; }
+    checking = false;
+    const hand = byHand;
+    byHand = false;
+    if (!hand || screen !== 'settings') {
+      if (result === 'ready') { waiting = true; renew(); }
+      if (result === 'app') offerApp();
+      return;
+    }
     if (result === 'app') {
       settings();
       return offerApp(true);
@@ -535,7 +575,7 @@
     if (result === 'ready') {
       updateNote = 'יש גרסה חדשה. היא תופיע בפתיחה הבאה';
       ask('יש גרסה חדשה', 'הלוח וההישגים נשמרים', [
-        ['לעבור אליה עכשיו', () => root.Phone.restart(), true], ['אחר כך', () => {}]]);
+        ['לעבור אליה עכשיו', changeOver, true], ['אחר כך', () => {}]]);
     } else updateNote = result === 'none' ? 'זו הגרסה הכי חדשה' : 'לא הצלחתי לבדוק. אולי אין אינטרנט';
     const y = app.scrollTop; settings(); app.scrollTop = y;
     updateNote = '';
@@ -605,6 +645,12 @@
       },
     });
   }
+  if (root.Phone) {
+    const from = localStorage.getItem(MARK);
+    localStorage.removeItem(MARK);
+    updated = from !== null && +from !== +root.Phone.version();
+  }
   if (GM.needsInstall) install(); else home();
   if (root.Phone) root.Phone.ready(); // tells the app that this version works
+  check();
 })(globalThis);
