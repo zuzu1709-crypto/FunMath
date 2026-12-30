@@ -245,3 +245,17 @@ html { -webkit-touch-callout: none; -webkit-text-size-adjust: 100%; }
 .progress { height: 14px; border-radius: 7px; background: var(--line); overflow: hidden; }
 .progress i { display: block; height: 100%; background: var(--main); border-radius: 7px; animation: fillup 2.4s ease-out both; }
 @keyframes fillup { from { width: 6%; } to { width: 100%; } }
+
+/* the running time: large digits of equal width, so the frame stands still */
+.time { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; min-width: 86px; padding: 0 12px 0 10px; flex: none;
+  border-radius: 15px; border: 2px solid var(--line); background: var(--panel); color: var(--ink);
+  font-size: 20px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.time .icon { width: 18px; height: 18px; color: var(--main); }
+.under { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.under .note { line-height: 1.1; text-align: center; }
+.versus .time { justify-self: center; height: 28px; }
+.screen-play.told h1 { display: none; }
+.screen-play.told .under { flex-direction: column; align-items: flex-start; gap: 3px; }
+@media (max-height: 690px) { .time, .versus .time { height: 25px; font-size: 18px; min-width: 78px; } .under { margin-top: 0; } }
+[data-tablet="1"] .time, [data-tablet="1"] .versus .time { height: 38px; font-size: 26px; border-radius: 19px; min-width: 112px; }
+[data-tablet="1"] .time .icon { width: 24px; height: 24px; }

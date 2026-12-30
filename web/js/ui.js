@@ -42,6 +42,7 @@
     prev: '<path d="M9 5l7 7-7 7"/>',
     next: '<path d="M15 5l-7 7 7 7"/>',
     cross: '<path d="M6 6l12 12M18 6L6 18"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>',
     check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   };
   function icon(name) {
@@ -50,6 +51,14 @@
     return s;
   }
   const clock = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  /** The running time in its own frame. */
+  function timeBadge() {
+    const time = el('span', { dir: 'ltr' });
+    const badge = el('div', { class: 'time', role: 'timer', 'aria-label': 'זמן' }, icon('clock'), time);
+    badge.tell = (s) => { time.textContent = clock(s); };
+    badge.tell(0);
+    return badge;
+  }
   const dateText = (key) => {
     const [y, m, d] = key.split('-').map(Number);
     return new Date(y, m - 1, d).toLocaleDateString('he-IL', { day: 'numeric', month: 'long' });
@@ -92,7 +101,8 @@
         el('h1', {}, hello + ',', el('br', {}), 'סבא איציק!'), updated ? el('p', { class: 'updated', role: 'status' }, 'המשחק עודכן לגרסה ' + GM.updater.version()) : el('p', {}, 'המשחק של סבא')),
       el('nav', {},
         saved && el('button', { class: 'big main', onclick: () => open(store.last) }, 'להמשיך לשחק',
-          el('small', {}, store.last === 'classic' ? 'רמה: ' + levelName(saved.puzzle.level) : 'אתגר יומי, ' + dateText(store.last))),
+          el('small', {}, store.last === 'classic' ? 'רמה: ' + levelName(saved.puzzle.level) : 'אתגר יומי, ' + dateText(store.last),
+            ' · זמן: ', el('span', { dir: 'ltr' }, clock(saved.state.seconds || 0)))),
         el('button', { class: saved ? 'big' : 'big main', onclick: levels }, 'משחק חדש'),
         el('button', { class: 'big', onclick: () => { month = null; daily(); } }, 'אתגר יומי',
           el('small', {}, store.daily[today()] ? 'של היום כבר נפתר, כל הכבוד!' : dateText(today()))),
@@ -193,9 +203,10 @@
     cur.hintText = el('span', {});
     cur.hint = el('button', { class: 'big tool', onclick: tapHint }, icon('bulb'), cur.hintText);
 
-    if (duel) GM.duel.box(cur.note);
+    cur.time = timeBadge();
+    if (duel) GM.duel.box(cur.note, cur.time);
     show('play',
-      duel ? header(cur.note) : header(id === 'classic' ? levelName(puzzle.level) : dateText(id), cur.note,
+      duel ? header(cur.note) : header(id === 'classic' ? levelName(puzzle.level) : dateText(id), el('div', { class: 'under' }, S.timer && cur.time, cur.note),
         el('button', { class: 'round', 'aria-label': 'להתחיל את הלוח מחדש', onclick: askRestart }, icon('restart')),
         el('button', { class: 'round', 'aria-label': 'הגדרות', onclick: () => { stop(); returnTo = 'play'; settings(); } }, icon('gear'))),
       el('div', { class: 'area' }, board), cur.tray,
@@ -293,9 +304,11 @@
     if (cur.duel) return GM.duel.versus();
     const parts = [];
     if (S.mistakes === 'limit') parts.push(`טעויות ${game.mistakes}/${GM.MAX_MISTAKES}`);
-    if (S.timer) parts.push(clock(game.seconds));
-    if (game.full && !game.solved) parts.splice(0, 9, 'יש מספר שלא במקום');
-    cur.note.textContent = parts.join(" · ");
+    const wrong = game.full && !game.solved;
+    if (wrong) parts.splice(0, 9, 'יש מספר שגוי');
+    cur.note.textContent = parts.join(' · ');
+    app.classList.toggle('told', wrong); // makes room for the message beside the time
+    cur.time.tell(game.seconds);
   }
 
   /** A tap that lands next to an open square counts for the nearest one. */
@@ -428,11 +441,11 @@
   let ticker = null;
   function start() {
     stop();
+    if (cur.duel) return; // keeps its own time
     ticker = setInterval(() => {
       if (document.hidden || !dialog.hidden || cur.game.solved) return;
       cur.game.seconds++;
-      if (cur.duel) return;
-      if (S.timer) note();
+      cur.time.tell(cur.game.seconds);
       if (cur.game.seconds % 10 === 0) keep();
     }, 1000);
   }
@@ -625,7 +638,7 @@
   try { GM.FIREBASE = JSON.parse(GM.wire.firebase()); } catch (e) { GM.FIREBASE = null; }
   if (GM.FIREBASE && !GM.needsInstall) {
     GM.startDuels({
-      el, icon, show, header, ask, store, beep, confetti, summary, hintsText, clock, levelName, today, home, stop,
+      el, icon, show, header, ask, store, beep, confetti, summary, hintsText, clock, levelName, today, home, stop, size,
       screen: () => screen,
       homeNote: (text) => { const n = document.getElementById('duelnote'); if (n) n.textContent = text; },
       cover: (card) => { fill(dialog, [card]); dialog.hidden = false; dialog.onback = () => { fill(dialog, [card]); dialog.hidden = false; }; },

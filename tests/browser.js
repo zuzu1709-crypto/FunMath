@@ -206,7 +206,7 @@ const parts = {
   assert.equal(await G((g) => JSON.stringify(g.slot)), before);
   await page.getByLabel('הגדרות').tap();
   await shot('6-settings');
-  await set('mistakes:limit'); await set('dark'); await set('timer');
+  await set('mistakes:limit'); await set('dark');
   await back();
   assert.equal(await G((g) => JSON.stringify(g.slot)), before);
   await tapWrong();
@@ -399,6 +399,50 @@ const parts = {
   assert.equal(await page.evaluate(() => Phone.version()), 12);
   await page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); });
   await done(13).waitFor();
+},
+'time': async ({ page, shot, text, back, tapWrong, set, G }) => {
+  const time = page.locator('.time'), go = () => page.locator('button', { hasText: 'להמשיך לשחק' });
+  // a phone where the time was hidden, as it was for everyone, with a board begun long ago
+  await page.evaluate(() => {
+    GM.debug.begin('classic', 'medium', 'x');
+    const g = GM.debug.current().game; g.seconds = 270;
+    while (GM.back());
+    const k = 'saba-game-v1', d = JSON.parse(localStorage.getItem(k));
+    delete d.timeShown; d.settings.timer = false; localStorage.setItem(k, JSON.stringify(d));
+  });
+  await page.reload();
+  await page.getByText('רמה: בינוני · זמן: 4:3').waitFor();
+  await shot('17-home-time');
+  await go().tap();
+  await time.waitFor();
+  assert.match(await time.innerText(), /4:3\d/);
+  const width = (await time.boundingBox()).width;
+  await page.waitForTimeout(2200);
+  const s = await G((g) => g.seconds);
+  assert.ok(s >= 272 && s <= 275, 'it runs: ' + s);
+  assert.equal((await time.boundingBox()).width, width);
+  await shot('18-time');
+  // stands still while the board is away, and goes on from there
+  await back();
+  await page.waitForTimeout(1500);
+  await go().tap();
+  assert.ok(await G((g) => g.seconds) <= s + 1);
+  // the message for a full board with a mistake has room beside the time
+  await page.evaluate(() => { const { game: g } = GM.debug.current(); const p = g.puzzle; GM.debug.begin('classic', 'easy', 'y'); });
+  while (!await G((g) => g.full)) await tapWrong().catch(async () => { await page.locator('.tile:not(.used)').first().tap(); await page.waitForTimeout(300); });
+  await page.getByText('יש מספר שגוי').waitFor();
+  await shot('19-time-wrong');
+  const [t, n, h] = await page.evaluate(() => ['.time', '.note', 'header'].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; }));
+  assert.ok(t.bottom <= n.top + 1 && n.bottom - n.top < 24 && n.bottom <= h.bottom + 1 && n.left >= 0);
+  // whoever hides it is obeyed, also after closing the game
+  await page.locator('[aria-label="הגדרות"]').tap();
+  await set('timer');
+  await back();
+  assert.equal(await time.count(), 0);
+  await page.reload();
+  await go().tap();
+  await page.locator('.board').waitFor();
+  assert.equal(await time.count(), 0);
 },
 'straight lines': async ({ page }) => {
   const check = async ([w, h, d]) => {

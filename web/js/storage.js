@@ -7,7 +7,7 @@
   GM.DEFAULTS = {
     mistakes: 'gentle', // gentle | instant | end | limit
     hints: 3,           // 0 = unlimited
-    sound: true, vibrate: true, dark: false, big: true, timer: false, sorted: true, divide: '÷',
+    sound: true, vibrate: true, dark: false, big: true, timer: true, sorted: true, divide: '÷',
   };
 
   const pad = (n) => String(n).padStart(2, '0');
@@ -25,6 +25,8 @@
       let data = {};
       try { data = JSON.parse(backend.getItem(KEY)) || {}; } catch (e) { /* start fresh */ }
       this.settings = { ...GM.DEFAULTS, ...data.settings };
+      // The time used to be hidden unless asked for. It is turned on once for everyone; whoever hides it after that is obeyed.
+      if (!data.timeShown) this.settings.timer = true;
       this.saves = data.saves || {};   // 'classic' or a day key -> {puzzle, state}
       this.last = data.last || null;
       this.stats = data.stats || {};   // level -> {started, solved, best, total}
@@ -36,7 +38,7 @@
     }
     write() {
       const { settings, saves, last, stats, days, daily, asked, duels } = this;
-      try { this.backend.setItem(KEY, JSON.stringify({ settings, saves, last, stats, days, daily, asked, duels })); }
+      try { this.backend.setItem(KEY, JSON.stringify({ settings, saves, last, stats, days, daily, asked, duels, timeShown: true })); }
       catch (e) { /* storage full or blocked: the game still works */ }
     }
     level(name) {

@@ -326,6 +326,17 @@
       store.write();
     }
     const placed = (g) => Object.keys(g.slot).length - g.marks().cells.length;
+    // From the common start, so it goes on while the game is not on screen: the opponent goes on too.
+    const secondsOf = (me) => Math.max(0, Math.floor((Date.now() - me.startAt) / 1000));
+    function runClock(me) {
+      clearInterval(me.clock);
+      const tick = () => {
+        if (race !== me) return clearInterval(me.clock);
+        me.time.tell(me.phase === 'over' ? me.game.seconds : secondsOf(me));
+      };
+      me.clock = setInterval(tick, 250);
+      tick();
+    }
     /** Both progress bars, in the header of the board. */
     function versus() {
       if (!race || !race.game || !race.box) return;
@@ -336,7 +347,10 @@
       const bar = (name, n, cls, text) => el('div', { class: 'bar ' + cls },
         el('i', { style: `width:${Math.round((100 * n) / total)}%` }), el('span', {}, text || name), !text && el('b', { dir: 'ltr' }, n + ' / ' + total));
       race.box.textContent = '';
-      race.box.append(bar('אתה', placed(race.game), 'me'), bar(race.oppName, Math.min(total, p.n), news ? 'opp news' : 'opp', news));
+      race.box.append(bar('אתה', placed(race.game), 'me'), bar(race.oppName, Math.min(total, p.n), news ? 'opp news' : 'opp', news), race.time);
+      // the bars come after the board was measured, and take room from it
+      const tall = race.box.offsetHeight;
+      if (tall !== race.tall) { race.tall = tall; ui.size(); }
     }
     /** Sends where we are now; after a lost connection, only the latest matters. */
     async function push() {
@@ -358,7 +372,7 @@
     async function solved() {
       const me = race;
       me.phase = 'over';
-      me.game.seconds = Math.max(1, Math.round((Date.now() - me.startAt) / 1000));
+      me.game.seconds = secondsOf(me);
       push();
       const shownAt = Date.now() + 1900;
       let won = null;
@@ -407,7 +421,7 @@
     connect();
     GM.duel = {
       open, homeNote, changed, solved, keep, versus,
-      box: (n) => { race.box = n; },
+      box: (n, time) => { race.box = n; race.time = time; race.tall = 0; runClock(race); },
       /** The back button. False: nothing of ours is on screen. */
       back() {
         if (on('duelwait')) { if (race && race.phase === 'waiting') { cancelWait(); open(); } return true; }

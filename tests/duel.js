@@ -202,9 +202,14 @@ async function duelPart(browser) {
   await B.page.locator('.bar.opp', { hasText: '4 / ' }).waitFor();
   await A.shot('d9-play');
   await fits(A.page);
+  // the same running time on both phones, and on the end screen
+  const [ta, tb] = await Promise.all([seconds(A), seconds(B)]);
+  assert.ok(ta > 2 && Math.abs(ta - tb) <= 2, `times ${ta} ${tb}`);
   // B wins
   await B.play(40);
+  const last = await B.page.locator('.time').innerText();
   await B.sees('ניצחת!');
+  assert.equal((await B.page.locator('.rows .row', { hasText: 'זמן' }).locator('b').innerText()).trim(), last.trim());
   await A.sees('סבא איציק סיים ראשון!');
   await A.shot('d10-other-first');
   await B.shot('d11-won');
@@ -230,10 +235,13 @@ async function duelPart(browser) {
   await A.play(2);
   await A.sees('אין חיבור, ממשיכים לשחק');
   await B.play(2);
+  const beforeClosing = await seconds(B);
   await B.page.reload();
   await B.sees('להמשיך את הדו־קרב?');
   await B.shot('d13-resume');
+  await B.page.waitForTimeout(1500);
   await B.page.locator('#dialog').getByText('להמשיך', { exact: true }).tap();
+  assert.ok(await seconds(B) >= beforeClosing + 1, 'the time goes on while the game is closed');
   assert.equal(await B.page.evaluate(() => Object.keys(GM.debug.current().game.slot).length), 2);
   A.online = true;
   await B.page.locator('.bar.opp', { hasText: '3 / ' }).waitFor({ timeout: 15000 });
@@ -382,15 +390,19 @@ async function iphonePart(browser, A) {
   assert.deepEqual(I.errors, []);
 }
 
+const seconds = async (p) => { const [m, s] = (await p.page.locator('.time').innerText()).trim().split(':').map(Number); return m * 60 + s; };
+
 async function fits(page) {
-  for (const [w, h] of [[320, 540], [360, 640], [800, 1280], [1280, 800], [360, 740]]) {
-    await page.setViewportSize({ width: w, height: h });
+  // first as it is while playing, then on other screens
+  for (const [w, h, now] of [[360, 740, 'now'], [320, 540], [360, 640], [800, 1280], [1280, 800], [360, 740]]) {
+    if (now) assert.equal(await page.evaluate(() => innerWidth), w);
+    else await page.setViewportSize({ width: w, height: h });
     await page.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [w, h]);
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     const bad = await page.evaluate(() => {
       const r = (q) => document.querySelector(q).getBoundingClientRect();
-      const b = r('.board'), v = r('.versus'), f = r('footer');
-      return [b.left < 0 || b.right > innerWidth, b.top < r('header').bottom && b.left < r('header').right, f.bottom > innerHeight + 0.5, v.width < 150,
+      const b = r('.board'), v = r('.versus'), f = r('footer'), t = r('.time'), tray = r('.tray'), wide = document.documentElement.dataset.wide === '1';
+      return [b.left < 0 || b.right > innerWidth, b.top < r('header').bottom && b.left < r('header').right, f.bottom > innerHeight + 0.5, v.width < 150, !wide && b.bottom > tray.top + 0.5, t.bottom > r('header').bottom + 0.5, Math.abs((t.left + t.right) - (v.left + v.right)) > 2,
         [...document.querySelectorAll('.bar')].some((e) => e.getBoundingClientRect().bottom > r('header').bottom + 0.5)];
     });
     assert.ok(!bad.some(Boolean), `duel board on ${w}x${h}: ${bad}`);
