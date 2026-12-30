@@ -435,6 +435,26 @@ const parts = {
   await shot('19-time-wrong');
   const [t, n, h] = await page.evaluate(() => ['.time', '.note', 'header'].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; }));
   assert.ok(t.bottom <= n.top + 1 && n.bottom - n.top < 24 && n.bottom <= h.bottom + 1 && n.left >= 0);
+  // a daily board: played, continued with its time, and played again from nothing
+  await page.evaluate(() => { while (GM.back()); });
+  await page.locator('button', { hasText: 'אתגר יומי' }).last().tap();
+  const start = (t) => page.locator('button', { hasText: t });
+  await start('לשחק את של היום').tap();
+  await page.evaluate(() => { const g = GM.debug.current().game; g.hint(); g.seconds = 95; });
+  await back();
+  await page.getByText('זמן: 1:3').waitFor();
+  await shot('20-daily-continue');
+  await start('להמשיך את של היום').tap();
+  assert.equal(await G((g) => g.hintsUsed), 1);
+  await page.evaluate(() => { const g = GM.debug.current().game; g.settings.hints = 0; while (g.blanks.filter((b) => !g.isRight(b)).length > 1) g.hint(); });
+  await page.waitForTimeout(700);
+  await page.locator('.tool').first().tap();
+  await page.locator('.rows').waitFor();
+  await page.getByText('חזרה ללוח השנה').tap();
+  await start('לשחק שוב את של היום').tap();
+  assert.deepEqual(await G((g) => [g.hintsUsed, g.seconds < 3, Object.keys(g.slot).length]), [0, true, 0]);
+  await page.evaluate(() => { while (GM.back()); });
+  await go().tap();
   // whoever hides it is obeyed, also after closing the game
   await page.locator('[aria-label="הגדרות"]').tap();
   await set('timer');

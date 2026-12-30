@@ -51,6 +51,8 @@
     return s;
   }
   const clock = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  /** Beside the level of a board that waits to be continued. */
+  const timeSoFar = (saved) => [' · זמן: ', el('span', { dir: 'ltr' }, clock(saved.state.seconds || 0))];
   /** The running time in its own frame. */
   function timeBadge() {
     const time = el('span', { dir: 'ltr' });
@@ -102,7 +104,7 @@
       el('nav', {},
         saved && el('button', { class: 'big main', onclick: () => open(store.last) }, 'להמשיך לשחק',
           el('small', {}, store.last === 'classic' ? 'רמה: ' + levelName(saved.puzzle.level) : 'אתגר יומי, ' + dateText(store.last),
-            ' · זמן: ', el('span', { dir: 'ltr' }, clock(saved.state.seconds || 0)))),
+            timeSoFar(saved))),
         el('button', { class: saved ? 'big' : 'big main', onclick: levels }, 'משחק חדש'),
         el('button', { class: 'big', onclick: () => { month = null; daily(); } }, 'אתגר יומי',
           el('small', {}, store.daily[today()] ? 'של היום כבר נפתר, כל הכבוד!' : dateText(today()))),
@@ -465,7 +467,7 @@
     const y = month.getFullYear(), m = month.getMonth();
     const isNow = y === now.getFullYear() && m === now.getMonth();
     const go = (step) => () => { month = new Date(y, m + step, 1); daily(); };
-    const key = today();
+    const key = today(), begun = store.saves[key];
     const days = [];
     for (let k = 0; k < month.getDay(); k++) days.push(el('span', {}));
     for (let d = 1; d <= new Date(y, m + 1, 0).getDate(); d++) {
@@ -483,8 +485,8 @@
         el('button', { class: 'round', 'aria-label': 'החודש הבא', disabled: isNow, onclick: go(1) }, icon('next'))),
       el('div', { class: 'days' }, ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'].map((d) => el('b', {}, d + '׳')), days),
       el('nav', {}, el('button', { class: 'big main', onclick: () => openDay(key) },
-        store.daily[key] ? 'לשחק שוב את של היום' : 'לשחק את של היום',
-        el('small', {}, 'רמה: ' + levelName(GM.dailyLevel(key))))));
+        begun ? 'להמשיך את של היום' : store.daily[key] ? 'לשחק שוב את של היום' : 'לשחק את של היום',
+        el('small', {}, 'רמה: ' + levelName(GM.dailyLevel(key)), begun && timeSoFar(begun)))));
   }
 
   // ---------- statistics ----------
