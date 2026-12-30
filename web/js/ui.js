@@ -54,7 +54,7 @@
   /** The running time in its own frame. */
   function timeBadge() {
     const time = el('span', { dir: 'ltr' });
-    const badge = el('div', { class: 'time', role: 'timer', 'aria-label': 'זמן' }, icon('clock'), time);
+    const badge = el('div', { class: 'time', role: 'timer', 'aria-label': 'זמן' }, time, icon('clock'));
     badge.tell = (s) => { time.textContent = clock(s); };
     badge.tell(0);
     return badge;

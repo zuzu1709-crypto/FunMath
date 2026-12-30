@@ -421,6 +421,7 @@ const parts = {
   const s = await G((g) => g.seconds);
   assert.ok(s >= 272 && s <= 275, 'it runs: ' + s);
   assert.equal((await time.boundingBox()).width, width);
+  assert.ok(await page.evaluate(() => document.querySelector('.time .icon').getBoundingClientRect().right <= document.querySelector('.time span[dir]').getBoundingClientRect().left));
   await shot('18-time');
   // stands still while the board is away, and goes on from there
   await back();
