@@ -12,7 +12,12 @@ The owner is the product manager, Claude is the system engineer. For every new f
 3. If research is needed, say what it is about and why, and wait for approval.
 4. Present a short, simple plan: what changes, why, which parts of the project it touches,
    advantages and disadvantages. With two or more options, give each its own plan.
-5. The owner chooses. Only then build. Nothing is built, committed, merged or sent before approval.
+5. The owner chooses, and the plan is updated to match.
+
+Approval, for every change however small, including this file:
+- Only the word "תבצע" allows editing, committing or pushing, and only for the last plan shown.
+- Any correction, question or other "yes" means: show the updated plan and wait again.
+- Merging to main needs its own "תבצע".
 
 ## Must stay true
 - No ads. Everything large, few buttons, no surprise pop-ups: the player is elderly.
