@@ -122,6 +122,9 @@
             "quit": {
               ".validate": "newData.isBoolean()"
             },
+            "t": {
+              ".validate": "newData.isNumber() && newData.val() >= 0"
+            },
             "$other": {
               ".validate": false
             }

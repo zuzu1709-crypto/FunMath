@@ -210,13 +210,25 @@ async function duelPart(browser) {
   const last = await B.page.locator('.time').innerText();
   await B.sees('ניצחת!');
   assert.equal((await B.page.locator('.rows .row', { hasText: 'זמן' }).locator('b').innerText()).trim(), last.trim());
-  await A.sees('סבא איציק סיים ראשון!');
+  // A had 4 when B won, and it stays so while A plays on, also after closing the game
+  const total = (await A.left()) + 4;
+  const news = `סבא איציק ניצח (היית ב־4/${total})`;
+  await A.sees(news);
   await A.shot('d10-other-first');
   await B.shot('d11-won');
+  assert.deepEqual(await rows(B), [['נגד', 'רועי'], ['רמה', 'קשה'], ['זמן', last.trim()], ['רועי היה ב', `4 מתוך ${total}`], ['רמזים', 'בלי רמזים!']]);
+  await A.play(2);
+  await A.sees(news);
+  await A.page.reload();
+  await A.page.locator('#dialog').getByText('להמשיך', { exact: true }).tap();
+  await A.sees(news);
   await A.play(40);
   await A.sees('כל הכבוד!');
   await A.page.locator('.rows').waitFor();
   await A.shot('d12-lost');
+  const lostRows = await rows(A);
+  assert.match(lostRows[2][1], /^\d+:\d\d$/);
+  assert.deepEqual(lostRows, [['נגד', 'סבא איציק'], ['רמה', 'קשה'], ['הזמן שלך', lostRows[2][1]], ['סבא איציק ניצח בזמן', last.trim()], ['היית באותו רגע', `4 מתוך ${total}`], ['רמזים', 'רמז אחד']]);
   assert.deepEqual(await A.duels(), { won: 0, lost: 1, current: false });
   assert.deepEqual(await B.duels(), { won: 1, lost: 0, current: false });
   // B's own board is still there
@@ -261,9 +273,13 @@ async function duelPart(browser) {
   await waitStart(A, B);
   await fits(A.page);
   await Promise.all([A, B].map(async (p) => { await p.play((await p.left()) - 1); }));
+  // and, as from a game older than version 14, without the winner's time
+  for (const p of [A, B]) await p.page.evaluate(() => Object.defineProperty(GM.debug.current().game, 'seconds', { get() {}, set() {} }));
   await Promise.all([A.play(1), B.play(1)]);
   await Promise.all([A, B].map((p) => p.page.locator('.rows').waitFor({ timeout: 10000 })));
   const [a, b] = [await A.duels(), await B.duels()];
+  const loser = a.lost === 2 ? A : B;
+  assert.deepEqual((await rows(loser))[3], ['סיים ראשון', loser === A ? 'סבא איציק' : 'רועי']);
   assert.equal(a.won + b.won, 3, JSON.stringify([a, b]));
   assert.equal(a.lost + b.lost, 2); // leaving in the middle was not counted
 
@@ -304,15 +320,15 @@ async function iphonePart(browser, A) {
   await safari.ctx.close();
 
   const I = await iphone(browser, true, link);
-  await I.join('סבא איציק ב');
+  await I.join('סבא איציק מהים');
   await I.sees('הבקשה נשלחה');
-  await A.sees('סבא איציק ב מבקש להצטרף');
+  await A.sees('סבא איציק מהים מבקש להצטרף');
   await A.tap('לאשר');
   await A.page.locator('#dialog').getByText('לאשר', { exact: true }).tap();
   await I.sees('נגד מי לשחק?');
   await I.shot('i2-list');
   await I.tap('רועי'); await I.tap('קל');
-  await A.sees('סבא איציק ב מזמין אותך');
+  await A.sees('סבא איציק מהים מזמין אותך');
   await A.page.locator('.strip').getByText('לשחק', { exact: true }).tap();
   await waitStart(A, I);
   await A.play(1);
@@ -327,7 +343,15 @@ async function iphonePart(browser, A) {
   await I.shot('i3-play');
   await I.play(40);
   await I.sees('ניצחת!');
-  await A.sees('סיים ראשון!');
+  // the longest name there can be, and nothing is cut off
+  await A.sees('סבא איציק מהים ניצח (היית ב־1/');
+  await fits(A.page);
+  await A.page.setViewportSize({ width: 320, height: 540 });
+  await A.play(40);
+  await A.page.locator('.rows').waitFor();
+  assert.equal((await rows(A))[4][1].split(' ')[0], '1');
+  assert.ok(await A.page.evaluate(() => { const a = document.getElementById('app'); return a.scrollHeight <= a.clientHeight && [...document.querySelectorAll('.rows .row')].every((r) => r.scrollWidth <= r.clientWidth); }), 'the end screen fits');
+  await A.shot('d14-lost-320');
 
   // opens without internet and without the link, with everything kept
   await I.page.waitForFunction(async () => (await (await caches.open('game')).keys()).length > 8);
@@ -340,7 +364,7 @@ async function iphonePart(browser, A) {
   await I.ctx.setOffline(false);
   await I.page.reload();
   await I.tap('דו־קרב');
-  await I.sees('השם שלך: סבא איציק ב');
+  await I.sees('השם שלך: סבא איציק מהים');
 
   // a new version is taken whole, on coming back to the game; one with a missing file never is
   const next = path.join(tmp, 'site');
@@ -390,6 +414,7 @@ async function iphonePart(browser, A) {
   assert.deepEqual(I.errors, []);
 }
 
+const rows = (p) => p.page.evaluate(() => [...document.querySelectorAll('.rows .row')].map((r) => [...r.children].map((e) => e.textContent.trim())));
 const seconds = async (p) => { const [m, s] = (await p.page.locator('.time').innerText()).trim().split(':').map(Number); return m * 60 + s; };
 
 async function fits(page) {
@@ -403,7 +428,8 @@ async function fits(page) {
       const r = (q) => document.querySelector(q).getBoundingClientRect();
       const b = r('.board'), v = r('.versus'), f = r('footer'), t = r('.time'), tray = r('.tray'), wide = document.documentElement.dataset.wide === '1';
       return [b.left < 0 || b.right > innerWidth, b.top < r('header').bottom && b.left < r('header').right, f.bottom > innerHeight + 0.5, v.width < 150, !wide && b.bottom > tray.top + 0.5, t.bottom > r('header').bottom + 0.5, Math.abs((t.left + t.right) - (v.left + v.right)) > 2,
-        [...document.querySelectorAll('.bar')].some((e) => e.getBoundingClientRect().bottom > r('header').bottom + 0.5)];
+        [...document.querySelectorAll('.bar')].some((e) => e.getBoundingClientRect().bottom > r('header').bottom + 0.5),
+        [...document.querySelectorAll('.bar span')].some((e) => e.scrollWidth > e.clientWidth)];
     });
     assert.ok(!bad.some(Boolean), `duel board on ${w}x${h}: ${bad}`);
     if (out) await page.screenshot({ path: path.join(out, `d-${w}x${h}.png`) });
@@ -448,6 +474,8 @@ async function strangers(A, B, C) {
   await no('a', 'PUT', 'duels/t/win', b.uid);
   await no('a', 'PUT', `duels/t/p/${b.uid}`, { n: 0 });
   await yes('a', 'PUT', `duels/t/p/${a.uid}`, { n: 3 });
+  await yes('a', 'PUT', `duels/t/p/${a.uid}`, { n: 3, done: true, t: 75 });
+  await no('a', 'PUT', `duels/t/p/${a.uid}`, { n: 3, t: 'x' });
   await yes('b', 'PUT', 'duels/t/win', b.uid);
   await no('a', 'PUT', 'duels/t/win', a.uid);        // the first one stays the winner
   console.log('ok: strangers and cheating are refused');

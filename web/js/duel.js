@@ -273,6 +273,8 @@
     }
 
     // ---------- the race ----------
+    /** The last that a player has sent. */
+    const sent = (me, uid) => (me.data && me.data.p && me.data.p[uid]) || { n: 0 };
     function follow(me) {
       me.stop = net.watch('duels/' + me.id, (v, st) => {
         if (race !== me) return;
@@ -281,6 +283,11 @@
         if (!me.data) return;
         if (me.phase === 'waiting' && me.data.no) { end(); return fail2(me.oppName + ' לא יכול לשחק עכשיו'); }
         if (me.data.go && (me.phase === 'waiting' || me.phase === 'joining')) countdown(me);
+        // Where both stood at the victory. Both phones get the same order of events, so they show the same numbers.
+        if (me.data.win && !me.at) {
+          me.at = { me: sent(me, D.me.uid).n, opp: sent(me, me.opp).n };
+          if (me.phase === 'race') keep();
+        }
         versus();
       });
     }
@@ -321,8 +328,8 @@
     }
     function keep() {
       if (!race || !race.game) return;
-      const { id, level, opp, oppName, puzzle, startAt, game } = race;
-      D.current = { id, level, opp, oppName, puzzle, startAt, state: game.toJSON(), over: race.phase === 'over' };
+      const { id, level, opp, oppName, puzzle, startAt, at, game } = race;
+      D.current = { id, level, opp, oppName, puzzle, startAt, at: at || null, state: game.toJSON(), over: race.phase === 'over' };
       store.write();
     }
     const placed = (g) => Object.keys(g.slot).length - g.marks().cells.length;
@@ -341,13 +348,16 @@
     function versus() {
       if (!race || !race.game || !race.box) return;
       const total = race.game.blanks.length;
-      const p = (race.data && race.data.p && race.data.p[race.opp]) || { n: 0 };
+      const p = sent(race, race.opp);
       const lost = race.data && race.data.win === race.opp;
-      const news = lost ? race.oppName + ' סיים ראשון!' : p.quit ? race.oppName + ' יצא' : race.live === false ? 'אין חיבור, ממשיכים לשחק' : '';
+      const news = lost ? `${race.oppName} ניצח (היית ב־${race.at.me}/${total})` : p.quit ? race.oppName + ' יצא' : race.live === false ? 'אין חיבור, ממשיכים לשחק' : '';
       const bar = (name, n, cls, text) => el('div', { class: 'bar ' + cls },
         el('i', { style: `width:${Math.round((100 * n) / total)}%` }), el('span', {}, text || name), !text && el('b', { dir: 'ltr' }, n + ' / ' + total));
       race.box.textContent = '';
       race.box.append(bar('אתה', placed(race.game), 'me'), bar(race.oppName, Math.min(total, p.n), news ? 'opp news' : 'opp', news), race.time);
+      // a long name gets smaller letters, so that nothing is cut off
+      const line = race.box.querySelector('.news span');
+      for (let size = line && parseFloat(getComputedStyle(line).fontSize); line && line.scrollWidth > line.clientWidth && size > 11;) line.style.fontSize = (size -= 0.5) + 'px';
       // the bars come after the board was measured, and take room from it
       const tall = race.box.offsetHeight;
       if (tall !== race.tall) { race.tall = tall; ui.size(); }
@@ -360,7 +370,7 @@
       do {
         me.dirty = false;
         const v = { n: placed(me.game) };
-        if (me.game.solved) v.done = true;
+        if (me.game.solved) { v.done = true; v.t = me.game.seconds; }
         const r = await net.put('duels/' + me.id + '/p/' + D.me.uid, v);
         if (r.status === 0 || r.status >= 500) { me.dirty = true; me.live = false; versus(); await new Promise((f) => setTimeout(f, 3000)); }
       } while (me.dirty && race === me);
@@ -398,12 +408,15 @@
       if (won) ui.confetti();
       setTimeout(() => {
         if (race !== me) return;
-        const p = (me.data && me.data.p && me.data.p[me.opp]) || { n: 0 };
-        const { game, opp } = me;
+        const { game, opp, oppName } = me;
+        const at = me.at || { me: sent(me, D.me.uid).n, opp: sent(me, opp).n };
+        const time = sent(me, opp).t; // missing when the winner's game is older than version 14
+        const of = (n) => n + ' מתוך ' + game.blanks.length;
         ui.summary(won ? 'ניצחת!' : 'כל הכבוד!', won, [
-          ['נגד', me.oppName], ['רמה', ui.levelName(me.level)], ['זמן', ui.clock(game.seconds)],
-          ['רמזים', ui.hintsText(game.hintsUsed)],
-          won ? ['אצל ' + me.oppName, p.n + ' מתוך ' + game.blanks.length] : ['סיים ראשון', me.oppName]],
+          ['נגד', oppName], ['רמה', ui.levelName(me.level)], [won ? 'זמן' : 'הזמן שלך', ui.clock(game.seconds)],
+          ...(won ? [[oppName + ' היה ב', of(at.opp)]]
+            : [time === undefined ? ['סיים ראשון', oppName] : [oppName + ' ניצח בזמן', ui.clock(time)], ['היית באותו רגע', of(at.me)]]),
+          ['רמזים', ui.hintsText(game.hintsUsed)]],
         [['עוד דו־קרב', () => { end(); levels(opp); }], ['למסך הראשי', () => { end(); ui.home(); }]]);
       }, Math.max(0, shownAt - Date.now()));
     }
@@ -418,6 +431,7 @@
       showInvite();
     }
 
+    root.addEventListener('resize', () => { if (race && on('play')) versus(); });
     connect();
     GM.duel = {
       open, homeNote, changed, solved, keep, versus,
